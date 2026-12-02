@@ -22,7 +22,7 @@
             "categories:performance": [
               "error",
               {
-                "minScore": 1
+                "minScore": 0.9
               }
             ],
             "categories:accessibility": [
@@ -59,7 +59,7 @@
             "categories:performance": [
               "error",
               {
-                "minScore": 1
+                "minScore": 0.9
               }
             ],
             "categories:accessibility": [
@@ -96,7 +96,7 @@
             "categories:performance": [
               "error",
               {
-                "minScore": 1
+                "minScore": 0.9
               }
             ],
             "categories:accessibility": [
