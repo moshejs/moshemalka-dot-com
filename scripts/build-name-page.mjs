@@ -5,11 +5,13 @@
 // inline <style> and <script> blocks, body content). This script wraps the
 // bundled fragment into a full standalone document:
 //   - <head> with charset, viewport, description, canonical, Open Graph and
-//     Twitter tags, the site's favicons and color-scheme;
+//     Twitter tags (share image: public/name/og.jpg, from scripts/page-og.mjs),
+//     Article JSON-LD, theme-color, the site's favicons and color-scheme;
 //   - a few base styles the fragment's original host used to supply;
 //   - @font-face rules for the self-hosted fonts in public/name/fonts/, in
 //     place of the Google Fonts links (the CSP allows fonts from 'self' only);
-//   - one line linking back to moshemalka.com after the Sources chapter.
+//   - one line linking back to moshemalka.com after the Sources chapter;
+//   - one contrast override after the page's own styles (see OVERRIDES).
 // The page's own CSS, scripts and content pass through unchanged.
 //
 // Usage: node scripts/build-name-page.mjs <bundled-fragment.html> [out.html]
@@ -30,6 +32,14 @@ const FONT_DIR = fileURLToPath(new URL("../public/name/fonts/", import.meta.url)
 
 const URL_ = "https://name.moshemalka.com/";
 const TITLE = "The Name Moshe";
+const OG_IMAGE = `${URL_}name/og.jpg`;
+const OG_ALT =
+  "The Hebrew letters mem, shin and he standing in water, with their values 40, 300 and 5, above the title: Drawn out, or born?";
+// First published (the commit that added the page); bump MODIFIED when the
+// page's content changes.
+const PUBLISHED = "2026-11-13";
+const MODIFIED = "2026-11-13";
+const PERSON_ID = "https://moshemalka.com/#person";
 const DESCRIPTION =
   "An interactive investigation into where the name Moshe comes from: weigh the Hebrew and Egyptian theories, compare the sounds, read the manuscripts and set your own odds.";
 
@@ -153,6 +163,45 @@ body =
   '\n    <p class="cap sources-foot"><a href="https://moshemalka.com/">moshemalka.com</a></p>' +
   body.slice(footEnd + 4);
 
+// The @ids match the main site's graph, so this page and moshemalka.com
+// describe one Person.
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Person", "@id": PERSON_ID, name: "Moshe Malka", url: "https://moshemalka.com/" },
+    {
+      "@type": "WebSite",
+      "@id": "https://moshemalka.com/#website",
+      url: "https://moshemalka.com/",
+      name: "Moshe Malka",
+      publisher: { "@id": PERSON_ID },
+    },
+    {
+      "@type": "Article",
+      "@id": `${URL_}#article`,
+      url: URL_,
+      mainEntityOfPage: URL_,
+      headline: TITLE,
+      description: DESCRIPTION,
+      image: { "@type": "ImageObject", url: OG_IMAGE, width: 1200, height: 630 },
+      datePublished: PUBLISHED,
+      dateModified: MODIFIED,
+      author: { "@id": PERSON_ID },
+      publisher: { "@id": PERSON_ID },
+      isPartOf: { "@id": "https://moshemalka.com/#website" },
+      about: "The origin of the Hebrew name Moshe (Moses)",
+      inLanguage: "en",
+    },
+  ],
+};
+// "<" escaped so the JSON can never close its own script element.
+const jsonLd = JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c");
+
+/* After the page's own styles, so they win at equal specificity.
+   Dimmed story beats were at opacity .42: 3.5:1 on the dark panel and 2.6:1
+   on the light one. At .66 they are 5.1:1 or better on every surface. */
+const OVERRIDES = `.m-basket-compare .bc-beat.is-dim{opacity:.66}`;
+
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 const doc = `<!doctype html>
@@ -166,15 +215,27 @@ const doc = `<!doctype html>
 <link rel="canonical" href="${URL_}">
 <meta name="author" content="Moshe Malka">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#EDF0EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Moshe Malka">
 <meta property="og:title" content="${TITLE}">
 <meta property="og:description" content="${esc(DESCRIPTION)}">
 <meta property="og:url" content="${URL_}">
+<meta property="og:image" content="${OG_IMAGE}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(OG_ALT)}">
 <meta property="og:locale" content="en_US">
-<meta name="twitter:card" content="summary">
+<meta property="article:author" content="https://moshemalka.com/">
+<meta property="article:published_time" content="${PUBLISHED}">
+<meta property="article:modified_time" content="${MODIFIED}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${TITLE}">
 <meta name="twitter:description" content="${esc(DESCRIPTION)}">
+<meta name="twitter:image" content="${OG_IMAGE}">
+<meta name="twitter:image:alt" content="${esc(OG_ALT)}">
+<script type="application/ld+json">${jsonLd}</script>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -188,6 +249,9 @@ img{max-width:100%}
 ${fontCss}
 </style>
 ${headStyles}
+<style>
+${OVERRIDES}
+</style>
 </head>
 <body>
 ${body}
