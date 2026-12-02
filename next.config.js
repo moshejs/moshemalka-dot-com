@@ -65,7 +65,13 @@ const nextConfig = {
   },
   async rewrites() {
     return {
-      beforeFiles: [{ source: '/', has: onNameHost, destination: '/name/index.html' }],
+      beforeFiles: [
+        { source: '/', has: onNameHost, destination: '/name/index.html' },
+        // The subdomain's own crawl files: without these it would serve the
+        // main site's, whose sitemap doesn't list this page.
+        { source: '/robots.txt', has: onNameHost, destination: '/name/robots.txt' },
+        { source: '/sitemap.xml', has: onNameHost, destination: '/name/sitemap.xml' },
+      ],
     }
   },
   async headers() {

@@ -1,6 +1,6 @@
 // Writes public/sitemap.xml at build time (runs before `next build`).
 //
-// The site has two indexable pages; everything else is the 404 or /api/*.
+// The site has three indexable pages; everything else is the 404 or /api/*.
 // Each page's <lastmod> is the date of the newest commit touching the files
 // that render it, so it moves only when the page actually changes. Falls back
 // to today when git history isn't available.
@@ -15,6 +15,11 @@ const PAGES = [
     path: "/",
     priority: "1.0",
     sources: ["pages/index.tsx", "lib/portfolio.ts", "components/watch/scene.ts", "styles/theme.css"],
+  },
+  {
+    path: "/now",
+    priority: "0.3",
+    sources: ["pages/now.tsx", "components/LiveStats.tsx", "components/Insights.tsx"],
   },
   {
     path: "/study",

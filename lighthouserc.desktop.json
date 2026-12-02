@@ -5,7 +5,8 @@
       "startServerReadyPattern": "Ready",
       "url": [
         "http://localhost:3000/",
-        "http://localhost:3000/study"
+        "http://localhost:3000/study",
+        "http://localhost:3000/now"
       ],
       "numberOfRuns": 3,
       "settings": {
