@@ -1,16 +1,57 @@
 import {
-  ACESFilmicToneMapping,
+  BackSide,
+  Color,
+  DoubleSide,
   DirectionalLight,
-  PCFSoftShadowMap,
+  Mesh,
+  MeshBasicMaterial,
+  NeutralToneMapping,
+  PCFShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Scene,
+  SphereGeometry,
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { handAngles, nearestEquivalent, nyTime } from "@/lib/nyTime";
 import { buildWatch } from "./scene";
+
+/**
+ * What the steel reflects: a dark photo studio with a few softboxes, the
+ * way watches are shot. Polished steel has no colour of its own, so these
+ * panels are what give the case its highlights and its depth.
+ */
+function buildStudio() {
+  const scene = new Scene();
+  const owned: { dispose(): void }[] = [];
+  const glow = (level: number, tint = 0xffffff) => {
+    const m = new MeshBasicMaterial({ color: new Color(tint).multiplyScalar(level), side: BackSide });
+    owned.push(m);
+    return m;
+  };
+  const shell = new SphereGeometry(40, 32, 16);
+  owned.push(shell);
+  scene.add(new Mesh(shell, glow(0.2, 0xe2e6ec)));
+  const panel = (w: number, h: number, x: number, y: number, z: number, level: number, tint?: number) => {
+    const geo = new PlaneGeometry(w, h);
+    owned.push(geo);
+    const material = glow(level, tint);
+    material.side = DoubleSide;
+    const mesh = new Mesh(geo, material);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    scene.add(mesh);
+  };
+  panel(20, 13, -10, 11, 12, 4.2); // key softbox, up and to the left of the camera
+  panel(34, 8, 0, 20, 4, 3.2); // overhead strip
+  panel(4, 22, 17, 3, 5, 2.4); // rim strip on the crown side
+  panel(16, 9, -14, -9, 9, 1.0, 0xe4ecfa); // cool fill from below left
+  panel(20, 14, 5, -3, 26, 0.75); // grey card behind the camera, so flat steel is never black
+  panel(40, 30, 0, -22, 4, 0.5); // the table, bouncing light up into the undersides
+  return { scene, dispose: () => owned.forEach((o) => o.dispose()) };
+}
 
 /**
  * Draws the 3D watch into `host` and keeps it running. Plain three.js with
@@ -36,29 +77,28 @@ export function mountWatch(host: HTMLElement, onLost: () => void): () => void {
   });
   renderer.setPixelRatio(poster ? 3 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMapping = NeutralToneMapping; // keeps the blue and the orange saturated
+  renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.setAttribute("aria-hidden", "true");
   host.appendChild(canvas);
 
   const scene = new Scene();
   const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const env = pmrem.fromScene(room, 0.04);
+  const room = buildStudio();
+  const env = pmrem.fromScene(room.scene, 0.02, 0.1, 100);
   scene.environment = env.texture;
-  scene.environmentIntensity = 0.75;
 
-  const key = new DirectionalLight(0xffffff, 1.8);
+  const key = new DirectionalLight(0xffffff, 1.4);
   key.position.set(-2.6, 3.4, 5.5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = -2;
-  key.shadow.camera.right = 2;
-  key.shadow.camera.top = 2;
-  key.shadow.camera.bottom = -2;
+  key.shadow.camera.left = -2.5;
+  key.shadow.camera.right = 2.5;
+  key.shadow.camera.top = 3.5;
+  key.shadow.camera.bottom = -3.5;
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 14;
   key.shadow.bias = -0.0006;
@@ -66,7 +106,7 @@ export function mountWatch(host: HTMLElement, onLost: () => void): () => void {
   key.shadow.radius = 5;
   scene.add(key);
 
-  const fill = new DirectionalLight(0xe8f0fc, 0.85);
+  const fill = new DirectionalLight(0xf2f5fa, 0.3);
   fill.position.set(3.2, -1.8, 4.5);
   scene.add(fill);
 
