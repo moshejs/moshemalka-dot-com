@@ -11,8 +11,9 @@
 //   - @font-face rules for the self-hosted fonts in public/name/fonts/, in
 //     place of the Google Fonts links (the CSP allows fonts from 'self' only);
 //   - one line linking back to moshemalka.com after the Sources chapter;
-//   - one contrast override after the page's own styles (see OVERRIDES).
-// Two transforms touch the page's own code, and nothing else does:
+//   - a few contrast overrides after the page's own styles (see OVERRIDES).
+// Three transforms touch the page's own code, and nothing else does:
+//   - a fixed list of accessible-name fixes (LABEL_FIXES);
 //   - font sizes under 12px in its CSS are raised to 12px (MIN_FONT_PX);
 //   - its inline scripts are minified with esbuild (top-level names kept, so
 //     the scripts still find each other's globals).
@@ -183,6 +184,63 @@ const headStyles = lead.trim().replace(/font-size:\s*(\d+(?:\.\d+)?)px/g, (m, px
 });
 let body = html.slice(lead.length).trim();
 
+// WCAG 2.5.3 (Label in Name): these controls had an aria-label that did not
+// contain their visible text ("Alef, 1" on a key that shows "א 1"), so speech
+// input could not target them by what is on screen. Each now takes its name
+// from its content, with the extra words in visually hidden spans. Every
+// replacement must match exactly once, so a changed fragment fails loudly.
+const LABEL_FIXES = [
+  // Gematria keyboard keys: "א Alef, 1".
+  [
+    `'aria-label': NAME[ch] + ', ' + val, onClick: function () { insert(ch); } },
+        el('span', { class: 'gl-key-l he' }, ch), el('span', { class: 'gl-key-v num' }, String(val)));`,
+    `onClick: function () { insert(ch); } },
+        el('span', { class: 'gl-key-l he' }, ch), el('span', { class: 'sr-only' }, ' ' + NAME[ch] + ', '), el('span', { class: 'gl-key-v num' }, String(val)));`,
+  ],
+  // Gematria presets: "Load משה Moshe".
+  [
+    `'aria-label': 'Load ' + (e ? e.tr : w), onClick: function () { loadWord(w); } },
+          el('span', { class: 'he' }, w),`,
+    `onClick: function () { loadWord(w); } },
+          el('span', { class: 'sr-only' }, 'Load '), el('span', { class: 'he' }, w), el('span', { class: 'sr-only' }, ' '),`,
+  ],
+  // Gematria matches: same shape.
+  [
+    `'aria-label': 'Load ' + e.tr, onClick: function () { loadWord(e.he); } },
+            el('span', { class: 'he' }, e.he),`,
+    `onClick: function () { loadWord(e.he); } },
+            el('span', { class: 'sr-only' }, 'Load '), el('span', { class: 'he' }, e.he), el('span', { class: 'sr-only' }, ' '),`,
+  ],
+  // Name-journey nodes (SVG): visible form and language first, then the reading.
+  // The leading space in the language label is collapsed when drawn; it only
+  // separates the two <text> runs in the node's text content.
+  [
+    `'aria-label': n.lang + ': ' + n.form + ' (' + n.tr + ')',`,
+    `'aria-label': n.form + ' ' + n.lang + ' (' + n.tr + ')',`,
+  ],
+  [
+    `{ class: 'nj-lang', 'dominant-baseline': 'central' }, n.lang);`,
+    `{ class: 'nj-lang', 'dominant-baseline': 'central' }, ' ' + n.lang);`,
+  ],
+  // Chapter rail: "Current chapter: 01 / 13 The verse".
+  [
+    ` now.setAttribute('aria-label', 'Current chapter ' + (shown + 1) + ' of ' + N + ': ' + title(sec));`,
+    ``,
+  ],
+  [
+    `<a class="rail-now" data-rail-now href="#verse">`,
+    `<a class="rail-now" data-rail-now href="#verse"><span class="sr-only">Current chapter: </span>`,
+  ],
+];
+for (const [from, to] of LABEL_FIXES) {
+  const hits = body.split(from).length - 1;
+  if (hits !== 1) {
+    console.error(`build-name-page: label fix matched ${hits} times, expected 1:\n${from}`);
+    process.exit(1);
+  }
+  body = body.replace(from, () => to);
+}
+
 // Minify the inline scripts (JSON-LD and other typed blocks are left alone).
 let jsBefore = 0;
 let jsAfter = 0;
@@ -245,6 +303,13 @@ const jsonLd = JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c");
    Dimmed story beats were at opacity .42: 3.5:1 on the dark panel and 2.6:1
    on the light one. At .66 they are 5.1:1 or better on every surface. */
 const OVERRIDES = `.m-basket-compare .bc-beat.is-dim{opacity:.66}
+/* Light theme only (the dark selectors are more specific): gold and slate
+   labels were 4.29:1 and 3.79:1 on the panel colour. Now 4.65:1 and 4.66:1. */
+:root{--gold:#885D0F;--slate:#5E6578}
+/* A hovered or selected timeline row tints its background; its year and tag
+   go one step darker to stay above 4.5:1 on the tint. */
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .m-timeline .tl-item:is(:hover,[aria-pressed="true"]){--gold:#78520D;--muted:#505971}}
+:root[data-theme="light"] .m-timeline .tl-item:is(:hover,[aria-pressed="true"]){--gold:#78520D;--muted:#505971}
 /* At the 12px floor "tongue" needs its tracking back to fit a phone-width tile. */
 .m-sound-lab .sl-ltag{letter-spacing:0}`;
 
