@@ -12,7 +12,10 @@
 //     place of the Google Fonts links (the CSP allows fonts from 'self' only);
 //   - one line linking back to moshemalka.com after the Sources chapter;
 //   - one contrast override after the page's own styles (see OVERRIDES).
-// The page's own CSS, scripts and content pass through unchanged.
+// Two transforms touch the page's own code, and nothing else does:
+//   - font sizes under 12px in its CSS are raised to 12px (MIN_FONT_PX);
+//   - its inline scripts are minified with esbuild (top-level names kept, so
+//     the scripts still find each other's globals).
 //
 // Usage: node scripts/build-name-page.mjs <bundled-fragment.html> [out.html]
 //
@@ -21,6 +24,7 @@
 // packages named in public/name/fonts/LICENSE.txt.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 
 const [src, outArg] = process.argv.slice(2);
 if (!src) {
@@ -31,14 +35,19 @@ const OUT = outArg ?? fileURLToPath(new URL("../public/name/index.html", import.
 const FONT_DIR = fileURLToPath(new URL("../public/name/fonts/", import.meta.url));
 
 const URL_ = "https://name.moshemalka.com/";
-const TITLE = "The Name Moshe";
+// The fragment's own <title>, checked so a wrong file is caught early.
+const FRAGMENT_TITLE = "The Name Moshe";
+// The published title: says what the page answers (owner decision, 2026-12-02).
+const TITLE = "The Name Moshe: Hebrew or Egyptian? Where It Comes From";
+// Smallest text the page may set. Its mono labels and chart ticks were 9-11px.
+const MIN_FONT_PX = 12;
 const OG_IMAGE = `${URL_}name/og.jpg`;
 const OG_ALT =
   "The Hebrew letters mem, shin and he standing in water, with their values 40, 300 and 5, above the title: Drawn out, or born?";
 // First published (the commit that added the page); bump MODIFIED when the
 // page's content changes.
 const PUBLISHED = "2026-11-13";
-const MODIFIED = "2026-11-13";
+const MODIFIED = "2026-12-02";
 const PERSON_ID = "https://moshemalka.com/#person";
 const DESCRIPTION =
   "An interactive investigation into where the name Moshe comes from: weigh the Hebrew and Egyptian theories, compare the sounds, read the manuscripts and set your own odds.";
@@ -122,6 +131,24 @@ for (const f of FACES) {
   }
 }
 
+// The faces the first screen is set in: the hero letters, the title and the
+// standfirst. Preloaded so they are there at first paint; without this the
+// standfirst reflowed when its face swapped in (CLS 0.069).
+const PRELOAD = [
+  "source-serif-4-latin-opsz-normal.woff2",
+  "gloock-latin-400-normal.woff2",
+  "frank-ruhl-libre-hebrew-wght-normal.woff2",
+];
+for (const file of PRELOAD) {
+  if (!FACES.some((f) => f.file === file)) {
+    console.error(`build-name-page: preload names a font that isn't a face: ${file}`);
+    process.exit(1);
+  }
+}
+const preloads = PRELOAD.map(
+  (file) => `<link rel="preload" href="/name/fonts/${file}" as="font" type="font/woff2" crossorigin>`,
+).join("\n");
+
 const fontCss = FACES.map(
   (f) =>
     `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:swap;` +
@@ -132,8 +159,8 @@ const fontCss = FACES.map(
 let html = readFileSync(src, "utf8");
 
 const title = html.match(/<title>([\s\S]*?)<\/title>/i);
-if (!title || title[1].trim() !== TITLE) {
-  console.error(`build-name-page: expected <title>${TITLE}</title> in the fragment`);
+if (!title || title[1].trim() !== FRAGMENT_TITLE) {
+  console.error(`build-name-page: expected <title>${FRAGMENT_TITLE}</title> in the fragment`);
   process.exit(1);
 }
 html = html.replace(title[0], "");
@@ -148,8 +175,25 @@ if (remote) {
 
 // Leading <style>/<link> blocks belong in <head>; the rest is the body.
 const lead = html.match(/^(?:\s*(?:<style\b[\s\S]*?<\/style>|<link\b[^>]*>|<!--[\s\S]*?-->))*/i)[0];
-const headStyles = lead.trim();
+let raised = 0;
+const headStyles = lead.trim().replace(/font-size:\s*(\d+(?:\.\d+)?)px/g, (m, px) => {
+  if (Number(px) >= MIN_FONT_PX) return m;
+  raised++;
+  return `font-size:${MIN_FONT_PX}px`;
+});
 let body = html.slice(lead.length).trim();
+
+// Minify the inline scripts (JSON-LD and other typed blocks are left alone).
+let jsBefore = 0;
+let jsAfter = 0;
+body = body.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, code) => {
+  if (/\btype\s*=/i.test(attrs) || /(?:^|\s)src\s*=/i.test(attrs) || !code.trim()) return m;
+  const min = transformSync(code, { minify: true, legalComments: "none", target: "es2020" }).code.trim();
+  jsBefore += code.length;
+  jsAfter += min.length;
+  // "</script" inside a string would end the element early.
+  return `<script${attrs}>${min.replace(/<\/script/gi, "<\\/script")}</script>`;
+});
 
 const FOOT = '<p class="cap sources-foot">';
 const footAt = body.indexOf(FOOT);
@@ -200,7 +244,9 @@ const jsonLd = JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c");
 /* After the page's own styles, so they win at equal specificity.
    Dimmed story beats were at opacity .42: 3.5:1 on the dark panel and 2.6:1
    on the light one. At .66 they are 5.1:1 or better on every surface. */
-const OVERRIDES = `.m-basket-compare .bc-beat.is-dim{opacity:.66}`;
+const OVERRIDES = `.m-basket-compare .bc-beat.is-dim{opacity:.66}
+/* At the 12px floor "tongue" needs its tracking back to fit a phone-width tile. */
+.m-sound-lab .sl-ltag{letter-spacing:0}`;
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -239,6 +285,7 @@ const doc = `<!doctype html>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+${preloads}
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
@@ -261,3 +308,6 @@ ${body}
 
 writeFileSync(OUT, doc);
 console.log(`build-name-page: wrote ${OUT} (${(Buffer.byteLength(doc) / 1024).toFixed(1)} KB, ${FACES.length} font faces)`);
+console.log(
+  `build-name-page: ${raised} font sizes raised to ${MIN_FONT_PX}px; inline JS ${(jsBefore / 1024).toFixed(0)} KB -> ${(jsAfter / 1024).toFixed(0)} KB`,
+);
