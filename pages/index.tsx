@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import {
   OSS_PACKAGES,
   ROLES,
@@ -14,23 +13,8 @@ import {
 } from "@/lib/portfolio";
 import { WatchPoster } from "@/components/watch/WatchPoster";
 import { WatchHost } from "@/components/watch/WatchHost";
-import { LiveProvidersContext, NowSlot, type LiveProviders } from "@/components/NowSlot";
-
-// Live Spotify + Oura bands under the hero; client-only, since they poll.
-// Until each chunk loads (and on the server) they render an empty slot of
-// their measured height, so the sections below don't shift when data lands.
-const NowStrip = dynamic(() => import("@/components/LiveStats").then((m) => m.NowStrip), {
-  ssr: false,
-  loading: () => <NowSlot band="live" />,
-});
-const NowTrends = dynamic(() => import("@/components/LiveStats").then((m) => m.NowTrends), {
-  ssr: false,
-  loading: () => <NowSlot band="trends" />,
-});
-const NowPatterns = dynamic(() => import("@/components/Insights").then((m) => m.NowPatterns), {
-  ssr: false,
-  loading: () => <NowSlot band="patterns" />,
-});
+import { NowLine } from "@/components/NowLine";
+import type { LiveProviders } from "@/components/NowSlot";
 
 /**
  * Moshe Malka — product-grade.
@@ -681,17 +665,9 @@ export async function getStaticProps() {
       revision = null;
     }
   }
-  // Which live bands will show, from the same env the API routes read.
-  const env = process.env;
-  const live: LiveProviders = {
-    spotify: !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET && env.SPOTIFY_REFRESH_TOKEN),
-    oura: !!(
-      env.OURA_CLIENT_ID &&
-      env.OURA_CLIENT_SECRET &&
-      (env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL) &&
-      (env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN)
-    ),
-  };
+  // Whether the hero's "now" line has a track to fetch (the bands are on /now).
+  const { liveProviders } = await import("@/lib/liveProviders");
+  const live = liveProviders();
   const props: Props = { asOf: Date.now(), revision, live };
   return { props };
 }
@@ -808,6 +784,7 @@ export default function Home({ asOf, revision, live }: Props) {
                 </a>
               </li>
             </ul>
+            <NowLine spotify={live.spotify} />
           </div>
 
           <figure className="c-shot">
@@ -832,17 +809,6 @@ export default function Home({ asOf, revision, live }: Props) {
             </figcaption>
           </figure>
         </section>
-
-        {/* Live data under the hero: one 12-column rhythm per band (a wide
-            card, then two compact ones). Each band renders nothing until its
-            provider is connected. */}
-        <div className="c-dash">
-          <LiveProvidersContext.Provider value={live}>
-            <NowStrip />
-            <NowTrends />
-            <NowPatterns />
-          </LiveProvidersContext.Provider>
-        </div>
 
         <WatchHost />
         <Work asOf={asOf} />
@@ -906,6 +872,9 @@ export default function Home({ asOf, revision, live }: Props) {
           <div className="c-foot">
             <p>© {new Date(asOf).getFullYear()} Moshe Malka · New York City</p>
             <ul className="c-links" aria-label="More">
+              <li>
+                <Link href="/now">Now</Link>
+              </li>
               <li>
                 <Link href="/study">The Study</Link>
               </li>
