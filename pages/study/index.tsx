@@ -75,16 +75,16 @@ export default function StudyPage({ library, source }: Props) {
         <meta property="og:url" content={`${SITE_URL}/study`} />
         <meta property="og:title" content={STUDY_TITLE} />
         <meta property="og:description" content={STUDY_DESCRIPTION} />
-        <meta property="og:image" content={`${SITE_URL}/og-image.jpg`} />
+        <meta property="og:image" content={STUDY_OG} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="Moshe Malka — Founder & principal engineer, Quentin.Code" />
+        <meta property="og:image:alt" content={STUDY_OG_ALT} />
         <meta property="og:locale" content="en_US" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={STUDY_TITLE} />
         <meta name="twitter:description" content={STUDY_DESCRIPTION} />
-        <meta name="twitter:image" content={`${SITE_URL}/og-image.jpg`} />
-        <meta name="twitter:image:alt" content="Moshe Malka — Founder & principal engineer, Quentin.Code" />
+        <meta name="twitter:image" content={STUDY_OG} />
+        <meta name="twitter:image:alt" content={STUDY_OG_ALT} />
         {source === "library" && (
           <script
             type="application/ld+json"
@@ -185,6 +185,10 @@ export default function StudyPage({ library, source }: Props) {
 
 const SITE_URL = "https://moshemalka.com";
 const STUDY_TITLE = "The Study: Moshe Malka's Library, Shelved by Subject";
+// The room itself, captured by scripts/page-og.mjs.
+const STUDY_OG = `${SITE_URL}/og-study.jpg`;
+const STUDY_OG_ALT =
+  "The Study: a lamplit room with a wall of bookshelves, a red armchair on a patterned rug and a framed sunset.";
 const STUDY_DESCRIPTION =
   "Moshe Malka's library — the books he's read, from Knuth and Kahneman to Kabbalah, shelved by subject in a lamplit 3D study you can walk through.";
 
