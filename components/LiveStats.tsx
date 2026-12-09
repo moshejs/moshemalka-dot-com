@@ -895,7 +895,7 @@ function OuraTable({ weeks }: { weeks: OuraWeek[] }) {
 
 /* ── Sections ───────────────────────────────────────────────── */
 
-/** Under the hero: a sentence on the state of things, what's playing, and
+/** Top of /now: a sentence on the state of things, what's playing, and
     the latest published week against the year. */
 export function NowStrip() {
   const { snap, failed } = useNowState();

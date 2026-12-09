@@ -51,11 +51,12 @@ jobs:
       - name: Unit tests
         run: yarn test
       # Reports stay private: saved to the filesystem and attached to the run.
-      # Mobile Performance is asserted at 0.90 on both pages (owner decisions,
-      # 2026-11-12 and 2026-11-13). Google's gtag.js loads on every page and
-      # is a 130-190 ms task under the 4x CPU throttle, so the median run
-      # lands between 94 and 99 depending on the runner. Raise this if
-      # analytics is ever deferred. Accessibility, Best Practices and SEO
+      # Mobile Performance is asserted at 0.90 on every page (owner decisions,
+      # 2026-11-12 and 2026-11-13, confirmed 2026-12-02 after a trial at 1.0:
+      # /study had a median of 99 on a fast laptop). Google's gtag.js loads on
+      # every page and is a 130-190 ms task under the 4x CPU throttle, so the
+      # median run lands between 94 and 99 depending on the runner. Raise this
+      # if analytics is ever deferred. Accessibility, Best Practices and SEO
       # stay at 1.0, as does everything on desktop.
       - name: Lighthouse, mobile (performance 90; the other three at 100)
         run: npx --yes @lhci/cli@0.16.x autorun --config=lighthouserc.json
@@ -97,7 +98,19 @@ jobs:
           npx --yes wait-on -t 60000 http://localhost:3000
           node scripts/smoke.mjs http://localhost:3000 smoke ${SMOKE_PATHS}
         env:
-          SMOKE_PATHS: "/study"
+          SMOKE_PATHS: "/study /now"
+      # axe-core, WCAG 2.2 AA, at desktop and phone widths in light and dark.
+      # Reuses the server the smoke test started. The homepage is always checked.
+      - name: Accessibility (axe-core, zero violations)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          npx --yes wait-on -t 5000 http://localhost:3000 || {
+            yarn next start -p 3000 > /tmp/server.log 2>&1 &
+            npx --yes wait-on -t 60000 http://localhost:3000
+          }
+          node scripts/axe.mjs http://localhost:3000 ${AXE_PATHS}
+        env:
+          AXE_PATHS: "/study /now /name/index.html /this-page-does-not-exist"
       - name: Upload smoke screenshots
         if: always()
         uses: actions/upload-artifact@v4

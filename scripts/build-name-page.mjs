@@ -5,12 +5,18 @@
 // inline <style> and <script> blocks, body content). This script wraps the
 // bundled fragment into a full standalone document:
 //   - <head> with charset, viewport, description, canonical, Open Graph and
-//     Twitter tags, the site's favicons and color-scheme;
+//     Twitter tags (share image: public/name/og.jpg, from scripts/page-og.mjs),
+//     Article JSON-LD, theme-color, the site's favicons and color-scheme;
 //   - a few base styles the fragment's original host used to supply;
 //   - @font-face rules for the self-hosted fonts in public/name/fonts/, in
 //     place of the Google Fonts links (the CSP allows fonts from 'self' only);
-//   - one line linking back to moshemalka.com after the Sources chapter.
-// The page's own CSS, scripts and content pass through unchanged.
+//   - one line linking back to moshemalka.com after the Sources chapter;
+//   - a few contrast overrides after the page's own styles (see OVERRIDES).
+// Three transforms touch the page's own code, and nothing else does:
+//   - a fixed list of accessible-name fixes (LABEL_FIXES);
+//   - font sizes under 12px in its CSS are raised to 12px (MIN_FONT_PX);
+//   - its inline scripts are minified with esbuild (top-level names kept, so
+//     the scripts still find each other's globals).
 //
 // Usage: node scripts/build-name-page.mjs <bundled-fragment.html> [out.html]
 //
@@ -19,6 +25,7 @@
 // packages named in public/name/fonts/LICENSE.txt.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 
 const [src, outArg] = process.argv.slice(2);
 if (!src) {
@@ -29,7 +36,20 @@ const OUT = outArg ?? fileURLToPath(new URL("../public/name/index.html", import.
 const FONT_DIR = fileURLToPath(new URL("../public/name/fonts/", import.meta.url));
 
 const URL_ = "https://name.moshemalka.com/";
-const TITLE = "The Name Moshe";
+// The fragment's own <title>, checked so a wrong file is caught early.
+const FRAGMENT_TITLE = "The Name Moshe";
+// The published title: says what the page answers (owner decision, 2026-12-02).
+const TITLE = "The Name Moshe: Hebrew or Egyptian? Where It Comes From";
+// Smallest text the page may set. Its mono labels and chart ticks were 9-11px.
+const MIN_FONT_PX = 12;
+const OG_IMAGE = `${URL_}name/og.jpg`;
+const OG_ALT =
+  "The Hebrew letters mem, shin and he standing in water, with their values 40, 300 and 5, above the title: Drawn out, or born?";
+// First published (the commit that added the page); bump MODIFIED when the
+// page's content changes.
+const PUBLISHED = "2026-11-13";
+const MODIFIED = "2026-12-02";
+const PERSON_ID = "https://moshemalka.com/#person";
 const DESCRIPTION =
   "An interactive investigation into where the name Moshe comes from: weigh the Hebrew and Egyptian theories, compare the sounds, read the manuscripts and set your own odds.";
 
@@ -112,6 +132,24 @@ for (const f of FACES) {
   }
 }
 
+// The faces the first screen is set in: the hero letters, the title and the
+// standfirst. Preloaded so they are there at first paint; without this the
+// standfirst reflowed when its face swapped in (CLS 0.069).
+const PRELOAD = [
+  "source-serif-4-latin-opsz-normal.woff2",
+  "gloock-latin-400-normal.woff2",
+  "frank-ruhl-libre-hebrew-wght-normal.woff2",
+];
+for (const file of PRELOAD) {
+  if (!FACES.some((f) => f.file === file)) {
+    console.error(`build-name-page: preload names a font that isn't a face: ${file}`);
+    process.exit(1);
+  }
+}
+const preloads = PRELOAD.map(
+  (file) => `<link rel="preload" href="/name/fonts/${file}" as="font" type="font/woff2" crossorigin>`,
+).join("\n");
+
 const fontCss = FACES.map(
   (f) =>
     `@font-face{font-family:"${f.family}";font-style:${f.style};font-weight:${f.weight};font-display:swap;` +
@@ -122,8 +160,8 @@ const fontCss = FACES.map(
 let html = readFileSync(src, "utf8");
 
 const title = html.match(/<title>([\s\S]*?)<\/title>/i);
-if (!title || title[1].trim() !== TITLE) {
-  console.error(`build-name-page: expected <title>${TITLE}</title> in the fragment`);
+if (!title || title[1].trim() !== FRAGMENT_TITLE) {
+  console.error(`build-name-page: expected <title>${FRAGMENT_TITLE}</title> in the fragment`);
   process.exit(1);
 }
 html = html.replace(title[0], "");
@@ -138,8 +176,82 @@ if (remote) {
 
 // Leading <style>/<link> blocks belong in <head>; the rest is the body.
 const lead = html.match(/^(?:\s*(?:<style\b[\s\S]*?<\/style>|<link\b[^>]*>|<!--[\s\S]*?-->))*/i)[0];
-const headStyles = lead.trim();
+let raised = 0;
+const headStyles = lead.trim().replace(/font-size:\s*(\d+(?:\.\d+)?)px/g, (m, px) => {
+  if (Number(px) >= MIN_FONT_PX) return m;
+  raised++;
+  return `font-size:${MIN_FONT_PX}px`;
+});
 let body = html.slice(lead.length).trim();
+
+// WCAG 2.5.3 (Label in Name): these controls had an aria-label that did not
+// contain their visible text ("Alef, 1" on a key that shows "א 1"), so speech
+// input could not target them by what is on screen. Each now takes its name
+// from its content, with the extra words in visually hidden spans. Every
+// replacement must match exactly once, so a changed fragment fails loudly.
+const LABEL_FIXES = [
+  // Gematria keyboard keys: "א Alef, 1".
+  [
+    `'aria-label': NAME[ch] + ', ' + val, onClick: function () { insert(ch); } },
+        el('span', { class: 'gl-key-l he' }, ch), el('span', { class: 'gl-key-v num' }, String(val)));`,
+    `onClick: function () { insert(ch); } },
+        el('span', { class: 'gl-key-l he' }, ch), el('span', { class: 'sr-only' }, ' ' + NAME[ch] + ', '), el('span', { class: 'gl-key-v num' }, String(val)));`,
+  ],
+  // Gematria presets: "Load משה Moshe".
+  [
+    `'aria-label': 'Load ' + (e ? e.tr : w), onClick: function () { loadWord(w); } },
+          el('span', { class: 'he' }, w),`,
+    `onClick: function () { loadWord(w); } },
+          el('span', { class: 'sr-only' }, 'Load '), el('span', { class: 'he' }, w), el('span', { class: 'sr-only' }, ' '),`,
+  ],
+  // Gematria matches: same shape.
+  [
+    `'aria-label': 'Load ' + e.tr, onClick: function () { loadWord(e.he); } },
+            el('span', { class: 'he' }, e.he),`,
+    `onClick: function () { loadWord(e.he); } },
+            el('span', { class: 'sr-only' }, 'Load '), el('span', { class: 'he' }, e.he), el('span', { class: 'sr-only' }, ' '),`,
+  ],
+  // Name-journey nodes (SVG): visible form and language first, then the reading.
+  // The leading space in the language label is collapsed when drawn; it only
+  // separates the two <text> runs in the node's text content.
+  [
+    `'aria-label': n.lang + ': ' + n.form + ' (' + n.tr + ')',`,
+    `'aria-label': n.form + ' ' + n.lang + ' (' + n.tr + ')',`,
+  ],
+  [
+    `{ class: 'nj-lang', 'dominant-baseline': 'central' }, n.lang);`,
+    `{ class: 'nj-lang', 'dominant-baseline': 'central' }, ' ' + n.lang);`,
+  ],
+  // Chapter rail: "Current chapter: 01 / 13 The verse".
+  [
+    ` now.setAttribute('aria-label', 'Current chapter ' + (shown + 1) + ' of ' + N + ': ' + title(sec));`,
+    ``,
+  ],
+  [
+    `<a class="rail-now" data-rail-now href="#verse">`,
+    `<a class="rail-now" data-rail-now href="#verse"><span class="sr-only">Current chapter: </span>`,
+  ],
+];
+for (const [from, to] of LABEL_FIXES) {
+  const hits = body.split(from).length - 1;
+  if (hits !== 1) {
+    console.error(`build-name-page: label fix matched ${hits} times, expected 1:\n${from}`);
+    process.exit(1);
+  }
+  body = body.replace(from, () => to);
+}
+
+// Minify the inline scripts (JSON-LD and other typed blocks are left alone).
+let jsBefore = 0;
+let jsAfter = 0;
+body = body.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, code) => {
+  if (/\btype\s*=/i.test(attrs) || /(?:^|\s)src\s*=/i.test(attrs) || !code.trim()) return m;
+  const min = transformSync(code, { minify: true, legalComments: "none", target: "es2020" }).code.trim();
+  jsBefore += code.length;
+  jsAfter += min.length;
+  // "</script" inside a string would end the element early.
+  return `<script${attrs}>${min.replace(/<\/script/gi, "<\\/script")}</script>`;
+});
 
 const FOOT = '<p class="cap sources-foot">';
 const footAt = body.indexOf(FOOT);
@@ -152,6 +264,54 @@ body =
   body.slice(0, footEnd + 4) +
   '\n    <p class="cap sources-foot"><a href="https://moshemalka.com/">moshemalka.com</a></p>' +
   body.slice(footEnd + 4);
+
+// The @ids match the main site's graph, so this page and moshemalka.com
+// describe one Person.
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Person", "@id": PERSON_ID, name: "Moshe Malka", url: "https://moshemalka.com/" },
+    {
+      "@type": "WebSite",
+      "@id": "https://moshemalka.com/#website",
+      url: "https://moshemalka.com/",
+      name: "Moshe Malka",
+      publisher: { "@id": PERSON_ID },
+    },
+    {
+      "@type": "Article",
+      "@id": `${URL_}#article`,
+      url: URL_,
+      mainEntityOfPage: URL_,
+      headline: TITLE,
+      description: DESCRIPTION,
+      image: { "@type": "ImageObject", url: OG_IMAGE, width: 1200, height: 630 },
+      datePublished: PUBLISHED,
+      dateModified: MODIFIED,
+      author: { "@id": PERSON_ID },
+      publisher: { "@id": PERSON_ID },
+      isPartOf: { "@id": "https://moshemalka.com/#website" },
+      about: "The origin of the Hebrew name Moshe (Moses)",
+      inLanguage: "en",
+    },
+  ],
+};
+// "<" escaped so the JSON can never close its own script element.
+const jsonLd = JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c");
+
+/* After the page's own styles, so they win at equal specificity.
+   Dimmed story beats were at opacity .42: 3.5:1 on the dark panel and 2.6:1
+   on the light one. At .66 they are 5.1:1 or better on every surface. */
+const OVERRIDES = `.m-basket-compare .bc-beat.is-dim{opacity:.66}
+/* Light theme only (the dark selectors are more specific): gold and slate
+   labels were 4.29:1 and 3.79:1 on the panel colour. Now 4.65:1 and 4.66:1. */
+:root{--gold:#885D0F;--slate:#5E6578}
+/* A hovered or selected timeline row tints its background; its year and tag
+   go one step darker to stay above 4.5:1 on the tint. */
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .m-timeline .tl-item:is(:hover,[aria-pressed="true"]){--gold:#78520D;--muted:#505971}}
+:root[data-theme="light"] .m-timeline .tl-item:is(:hover,[aria-pressed="true"]){--gold:#78520D;--muted:#505971}
+/* At the 12px floor "tongue" needs its tracking back to fit a phone-width tile. */
+.m-sound-lab .sl-ltag{letter-spacing:0}`;
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -166,18 +326,31 @@ const doc = `<!doctype html>
 <link rel="canonical" href="${URL_}">
 <meta name="author" content="Moshe Malka">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#EDF0EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Moshe Malka">
 <meta property="og:title" content="${TITLE}">
 <meta property="og:description" content="${esc(DESCRIPTION)}">
 <meta property="og:url" content="${URL_}">
+<meta property="og:image" content="${OG_IMAGE}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(OG_ALT)}">
 <meta property="og:locale" content="en_US">
-<meta name="twitter:card" content="summary">
+<meta property="article:author" content="https://moshemalka.com/">
+<meta property="article:published_time" content="${PUBLISHED}">
+<meta property="article:modified_time" content="${MODIFIED}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${TITLE}">
 <meta name="twitter:description" content="${esc(DESCRIPTION)}">
+<meta name="twitter:image" content="${OG_IMAGE}">
+<meta name="twitter:image:alt" content="${esc(OG_ALT)}">
+<script type="application/ld+json">${jsonLd}</script>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+${preloads}
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
@@ -188,6 +361,9 @@ img{max-width:100%}
 ${fontCss}
 </style>
 ${headStyles}
+<style>
+${OVERRIDES}
+</style>
 </head>
 <body>
 ${body}
@@ -197,3 +373,6 @@ ${body}
 
 writeFileSync(OUT, doc);
 console.log(`build-name-page: wrote ${OUT} (${(Buffer.byteLength(doc) / 1024).toFixed(1)} KB, ${FACES.length} font faces)`);
+console.log(
+  `build-name-page: ${raised} font sizes raised to ${MIN_FONT_PX}px; inline JS ${(jsBefore / 1024).toFixed(0)} KB -> ${(jsAfter / 1024).toFixed(0)} KB`,
+);

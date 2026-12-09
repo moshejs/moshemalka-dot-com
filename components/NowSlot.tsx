@@ -2,8 +2,8 @@ import { createContext, useContext } from "react";
 
 /* Space held for a live band while its data loads.
 
-   The bands under the hero are client-only and arrive a few hundred ms after
-   first paint. Without a reservation they push the Work section down (CLS
+   The bands on /now are client-only and arrive a few hundred ms after
+   first paint. Without a reservation they push what follows down (CLS
    0.068 on Lighthouse desktop). The page server-renders one empty slot per
    band that will show, sized in theme.css to the band's measured height, and
    each band keeps rendering the slot until its data is in. Which bands will
