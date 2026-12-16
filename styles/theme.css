@@ -1313,8 +1313,9 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-heat td {
   height: 34px;
   border-radius: 4px;
-  /* one hue, stronger for higher values within the row */
-  background: color-mix(in oklab, var(--z-blue-hi) calc(10% + var(--t, 0) * 50%), var(--surface));
+  /* one hue, stronger for higher values within the row; past 52% the number
+     on it drops under 4.5:1 */
+  background: color-mix(in oklab, var(--z-blue-hi) calc(10% + var(--t, 0) * 42%), var(--surface));
   font-family: var(--f-mono);
   font-size: 0.6875rem;
   text-align: center;
