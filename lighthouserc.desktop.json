@@ -6,7 +6,13 @@
       "url": [
         "http://localhost:3000/",
         "http://localhost:3000/study",
-        "http://localhost:3000/now"
+        "http://localhost:3000/now",
+        "http://localhost:3000/projects",
+        "http://localhost:3000/work",
+        "http://localhost:3000/music",
+        "http://localhost:3000/books",
+        "http://localhost:3000/kabbalah",
+        "http://localhost:3000/life"
       ],
       "numberOfRuns": 3,
       "settings": {

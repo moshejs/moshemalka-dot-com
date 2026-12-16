@@ -8,8 +8,14 @@ This is the official personal site of Moshe Malka, the New York City software en
 
 ## Profile
 
-- [Home: Moshe Malka, Founder & principal engineer at Quentin.Code](https://moshemalka.com/): career history, open-source work, Shevirah, and Quentin.Code
-- [Now](https://moshemalka.com/now): what Moshe Malka is listening to, live from Spotify, and a year of weekly Oura averages (steps, sleep, readiness)
+- [Home: Moshe Malka, Founder & principal engineer at Quentin.Code](https://moshemalka.com/): his home in 3D, where the things in each room open the other pages
+- [Work](https://moshemalka.com/work): career history and open-source packages
+- [Projects](https://moshemalka.com/projects): every project of Moshe Malka's with a public address (products, client builds, npm packages with monthly download counts, and experiments), each with its current status
+- [Music](https://moshemalka.com/music): what Moshe Malka is listening to, live from Spotify, and what he plays most
+- [Books](https://moshemalka.com/books): the 121 books on his shelves, listed by subject
+- [Kabbalah](https://moshemalka.com/kabbalah): Shevirah, The Name Moshe, Gamatria and the books behind them
+- [Life](https://moshemalka.com/life): family, faith, home, interests and places
+- [Now](https://moshemalka.com/now): a year of weekly Oura averages (steps, sleep, readiness)
 - [The Study](https://moshemalka.com/study): a 3D library of 121 books Moshe Malka has read, shelved by subject
 
 ## Career

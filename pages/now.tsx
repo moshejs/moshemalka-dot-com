@@ -2,14 +2,15 @@ import Head from "next/head";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { GetStaticProps } from "next";
+import { Leave, SiteFoot } from "@/components/site/Page";
 import { LiveProvidersContext, NowSlot, type LiveProviders } from "@/components/NowSlot";
 
-// The live Spotify + Oura bands; client-only, since they poll. Until each
+// The Oura bands; client-only, since they poll. Until each
 // chunk loads (and on the server) they render an empty slot of their measured
 // height, so the footer doesn't shift when data lands.
 const NowStrip = dynamic(() => import("@/components/LiveStats").then((m) => m.NowStrip), {
   ssr: false,
-  loading: () => <NowSlot band="live" />,
+  loading: () => <NowSlot band="week" />,
 });
 const NowTrends = dynamic(() => import("@/components/LiveStats").then((m) => m.NowTrends), {
   ssr: false,
@@ -21,11 +22,10 @@ const NowPatterns = dynamic(() => import("@/components/Insights").then((m) => m.
 });
 
 const SITE_URL = "https://moshemalka.com";
-const EMAIL = "hello@moshemalka.com";
-const NOW_TITLE = "Now: What Moshe Malka Is Listening To, and His Year in Numbers";
+const NOW_TITLE = "Now: Moshe Malka's Year in Numbers, Week by Week";
 const NOW_DESCRIPTION =
-  "What Moshe Malka is listening to right now, live from Spotify, and the last 52 weeks of steps, sleep and readiness from his Oura ring, as weekly averages.";
-const OG_ALT = "Moshe Malka — Founder & principal engineer, Quentin.Code";
+  "The last 52 weeks of Moshe Malka's steps, sleep and readiness from his Oura ring, as weekly averages: the latest week against the year, and the patterns in it.";
+const OG_ALT = "Moshe Malka: a living room in the evening, with a chessboard, a wall of books and a city past the balcony";
 
 /**
  * The @ids match the homepage's graph so both pages describe one Person; the
@@ -79,12 +79,11 @@ export const getStaticProps: GetStaticProps<Props> = async () => {
 };
 
 /**
- * /now: the live side of the site. It used to sit between the homepage hero
- * and the career history; it has its own page so the homepage leads with the
- * work (owner decision, 2026-12-02).
+ * /now: the year in numbers. The music half moved to /music when the homepage
+ * became a house with a page per room (owner direction, 2026-12-14).
  */
 export default function NowPage({ live, year }: Props) {
-  const connected = live.spotify || live.oura;
+  const connected = live.oura;
 
   return (
     <>
@@ -116,38 +115,20 @@ export default function NowPage({ live, year }: Props) {
         />
       </Head>
 
-      <header className="c-nav">
-        <div className="c-nav__inner">
-          <Link className="c-nav__mark" href="/">
-            Moshe Malka
-          </Link>
-          <nav className="c-nav__links" aria-label="Site">
-            <Link href="/#work">Work</Link>
-            <Link href="/#open-source">Open source</Link>
-            <Link href="/#studio">Studio</Link>
-            <Link href="/now" aria-current="page">
-              Now
-            </Link>
-          </nav>
-          <a className="c-btn c-btn--primary c-btn--sm" href={`mailto:${EMAIL}`}>
-            Email me
-          </a>
-        </div>
-      </header>
-
       <main className="c-page">
+        <Leave path="/now" />
         <div className="c-nowpage__head">
           <h1 className="c-nowpage__h1">Now</h1>
           <p className="c-nowpage__lede">
-            What I&rsquo;m listening to, live from Spotify, and the last year of steps, sleep and
-            readiness from my Oura ring. The Oura numbers are weekly averages, published a week
-            behind.
+            The last year of steps, sleep and readiness from my Oura ring, as weekly averages,
+            published a week behind. What I&rsquo;m listening to has{" "}
+            <Link href="/music">its own page</Link>.
           </p>
         </div>
 
         <div className="c-dash">
           <LiveProvidersContext.Provider value={live}>
-            <NowStrip />
+            <NowStrip show="week" />
             <NowTrends />
             <NowPatterns />
           </LiveProvidersContext.Provider>
@@ -155,23 +136,12 @@ export default function NowPage({ live, year }: Props) {
               a band renders beside it, as with ?signal= demo data in dev. */}
           {connected ? null : (
             <p className="c-nowpage__empty">
-              Spotify and Oura aren&rsquo;t connected to this build, so there&rsquo;s nothing live
-              to show here.
+              Oura isn&rsquo;t connected to this build, so there&rsquo;s nothing live to show here.
             </p>
           )}
         </div>
 
-        <footer className="c-foot c-nowpage__foot">
-          <p>© {year} Moshe Malka · New York City</p>
-          <ul className="c-links" aria-label="More">
-            <li>
-              <Link href="/">Home</Link>
-            </li>
-            <li>
-              <Link href="/study">The Study</Link>
-            </li>
-          </ul>
-        </footer>
+        <SiteFoot year={year} />
       </main>
     </>
   );

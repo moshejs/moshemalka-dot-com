@@ -7,6 +7,7 @@ import type { BookData } from "@/components/study/Book";
 import BookDetail from "@/components/study/BookDetail";
 import StudyCanvas from "@/components/study/StudyCanvas";
 import { colorFromString } from "@/lib/colorFromString";
+import { DOORS, LIBRARY } from "@/lib/house";
 import { garamond, studyFontVars } from "@/lib/studyFonts";
 
 type Props = { library: Library; source: "library" | "demo" };
@@ -104,24 +105,24 @@ export default function StudyPage({ library, source }: Props) {
           />
         </div>
 
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-baseline justify-between px-5 pt-4 md:px-8 md:pt-6">
-          <Link
-            href="/"
-            className="pointer-events-auto group inline-flex items-center gap-2 text-[0.95rem] text-[#e8d9b8]/75 transition-colors hover:text-[#f6ead0]"
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="transition-transform group-hover:-translate-x-0.5">
-              <path d="M8.5 3L4.5 7l4 4" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Home
-          </Link>
-          <h1 className="text-center">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-baseline justify-between px-5 pt-[4.5rem] md:px-8 md:pt-6 md:justify-end">
+          <nav aria-label="Rooms" className="c-rooms pointer-events-auto">
+            <div className="flex">
+              {DOORS.map((d) => (
+                <Link key={d.href} href={d.href} className="c-rooms__room" aria-current={d.href === LIBRARY ? "page" : undefined}>
+                  {d.name}
+                </Link>
+              ))}
+            </div>
+          </nav>
+          <h1 className="md:absolute md:left-1/2 md:-translate-x-1/2 text-center">
             <span className="block font-garamond text-[1.6rem] md:text-[1.9rem] italic leading-none text-[#f1e3c4] [text-shadow:0_2px_14px_rgba(0,0,0,0.8)]">
               The Study
             </span>
           </h1>
-          <p className="text-[0.95rem] tabular-nums text-[#e8d9b8]/60">
-            {library.books.length} volumes
-          </p>
+          <Link href="/books" className="pointer-events-auto text-[0.95rem] tabular-nums text-[#e8d9b8]/75 underline-offset-4 transition-colors hover:text-[#f6ead0] hover:underline">
+            All {library.books.length} as a list
+          </Link>
         </header>
 
         <div

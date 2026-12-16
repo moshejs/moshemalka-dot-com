@@ -49,3 +49,6 @@ next-env.d.ts
 # CI output: Lighthouse reports and smoke screenshots
 /.lighthouseci/
 /smoke-*.png
+
+# scanned models and materials for scripts/house (fetched, CC0)
+/.house-assets/

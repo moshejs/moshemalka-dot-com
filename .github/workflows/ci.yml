@@ -98,7 +98,7 @@ jobs:
           npx --yes wait-on -t 60000 http://localhost:3000
           node scripts/smoke.mjs http://localhost:3000 smoke ${SMOKE_PATHS}
         env:
-          SMOKE_PATHS: "/study /now"
+          SMOKE_PATHS: "/study /now /projects /work /music /books /kabbalah /life"
       # axe-core, WCAG 2.2 AA, at desktop and phone widths in light and dark.
       # Reuses the server the smoke test started. The homepage is always checked.
       - name: Accessibility (axe-core, zero violations)
@@ -110,7 +110,7 @@ jobs:
           }
           node scripts/axe.mjs http://localhost:3000 ${AXE_PATHS}
         env:
-          AXE_PATHS: "/study /now /name/index.html /this-page-does-not-exist"
+          AXE_PATHS: "/study /now /projects /work /music /books /kabbalah /life /name/index.html /this-page-does-not-exist"
       - name: Upload smoke screenshots
         if: always()
         uses: actions/upload-artifact@v4

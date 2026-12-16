@@ -42,7 +42,11 @@ const nextConfig = {
   transpilePackages: ['three'],
   // Inlined into the bundle so pages/_app.tsx can tell a Vercel build from a
   // local or CI one (Vercel sets VERCEL=1 at build time).
-  env: { ON_VERCEL: process.env.VERCEL ? '1' : '' },
+  env: {
+    ON_VERCEL: process.env.VERCEL ? '1' : '',
+    // whether the TV has a track to fetch; only yes or no reaches the bundle
+    HAS_SPOTIFY: process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET && process.env.SPOTIFY_REFRESH_TOKEN ? '1' : '',
+  },
   async redirects() {
     return [
       // The page's home is its subdomain; /name on the main site points there.
