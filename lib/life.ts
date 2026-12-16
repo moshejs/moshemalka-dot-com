@@ -39,30 +39,10 @@ export const LIFE: LifeSection[] = [
       "I got obsessive over chess, to the point of following championship games and picking apart how they ended. I used to practice magic tricks. I still like museums, and noticing which books are in the library of an old mansion.",
     ],
   },
-  {
-    id: "places",
-    title: "Places",
-    paragraphs: ["I’m built for desert and sand and palm trees and beach. I live in New York."],
-  },
 ];
 
-export const PLACES = [
-  "Marrakesh",
-  "Madrid",
-  "Barcelona",
-  "Paris",
-  "London",
-  "Brussels",
-  "Milan",
-  "Lake Como",
-  "São Paulo",
-  "Cancún",
-  "Punta Cana",
-  "Antigua",
-  "Barbados",
-  "Key West",
-  "Miami",
-] as const;
+/** Been to, with no photograph on /places. The rest are in data/places.json. */
+export const UNPICTURED = ["Brussels"] as const;
 
 /** Planned and missed, in his own list. */
 export const MISSED = ["Argentina", "Switzerland", "St. Tropez", "Japan", "Germany", "Croatia"] as const;

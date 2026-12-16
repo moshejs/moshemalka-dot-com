@@ -10,8 +10,8 @@ export const PAGES = [
   { href: "/projects", label: "Projects" },
   { href: "/music", label: "Music" },
   { href: "/books", label: "Books" },
-  { href: "/kabbalah", label: "Kabbalah" },
   { href: "/life", label: "Life" },
+  { href: "/places", label: "Places" },
   { href: "/now", label: "Now" },
 ] as const;
 

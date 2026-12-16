@@ -33,11 +33,11 @@ export default function BooksPage({ year, total, shelves }: Props) {
       path="/books"
       name="Books"
       title={`Books: ${total} From Moshe Malka's Shelves`}
-      description={`The ${total} books on Moshe Malka's shelves, by subject: code, psychology, persuasion, money, strategy, literature, Kabbalah and the coursework he kept.`}
+      description={`The ${total} books on Moshe Malka's shelves, by subject: code, psychology, persuasion, money, strategy, literature, Judaica and the coursework he kept.`}
       lede={
         <>
-          {total} books on {shelves.length} shelves. You can also walk around them in{" "}
-          <Link href="/study">the library, in 3D</Link>.
+          {total} books on {shelves.length} shelves. You can also{" "}
+          <Link href="/study">take them off the shelf</Link>.
         </>
       }
       year={year}

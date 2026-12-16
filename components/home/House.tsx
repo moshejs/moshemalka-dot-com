@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import Router, { useRouter } from "next/router";
 import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId } from "@/lib/house";
 import { loadSnapshot } from "@/components/snapshot";
 import { canWebGL } from "@/lib/webgl";
+import { setLiveHouse } from "./live";
 import type { Cover, House as Live } from "./mount";
 
 /** Resting views are worked out on the server, so a label sits on its thing
@@ -24,9 +25,9 @@ const PLACED = SPOTS.map((s) => {
 
 const ALT: Record<RoomId, string> = {
   living:
-    "A living room in the evening: a cream couch under a framed drawing, a table with a chessboard, a wall of books, a TV, stairs going up, and a city at dusk past the balcony",
-  den: "A den: a desk with two screens of code, a chair, and a wall of framed drawings",
-  bedroom: "A bedroom: a bed between two lamps, a dresser, and a balcony with the ten sefirot drawn in stars over the city",
+    "A living room in the evening: a cream couch under a framed photograph of a sea cave, a table with a chessboard, a wall of books, a TV, stairs going up, and a city at dusk past the balcony",
+  den: "A den: a desk with two screens of code, a chair, and a wall of framed travel photographs",
+  bedroom: "A bedroom: a bed between two lamps, a dresser, a framed sunset over a dune, and a balcony over the city",
 };
 
 function onHash(cb: () => void) {
@@ -51,10 +52,6 @@ function coverOf(page: boolean): Cover {
   return { right: Math.min(760, w * 0.54), bottom: 0 };
 }
 
-/** Phones load the 3D on the first touch. Once it has run, coming back from the
-    library shouldn't ask for another. */
-let woken = false;
-
 /**
  * The house every page is in. It stays mounted while pages change: the URL
  * says what you came to see, the camera walks there, and the page opens beside
@@ -69,7 +66,9 @@ export function House({ spotify }: { spotify: boolean }) {
     () => "",
   );
   const view = viewFor(path, hash) ?? "living";
-  const page = path !== "/";
+  const library = path === LIBRARY;
+  /** Something opens beside the view. The library has only the shelf. */
+  const page = path !== "/" && !library;
   const room = VIEWS[view].room;
 
   const stage = useRef<HTMLDivElement>(null);
@@ -106,6 +105,7 @@ export function House({ spotify }: { spotify: boolean }) {
     const teardown = () => {
       live.current?.dispose();
       live.current = null;
+      setLiveHouse(null);
       delete document.documentElement.dataset.walking;
     };
     const start = async () => {
@@ -125,6 +125,7 @@ export function House({ spotify }: { spotify: boolean }) {
         host.querySelector("canvas")?.remove();
         return;
       }
+      setLiveHouse(live.current);
       const s = await song;
       if (s) live.current?.play(s);
     };
@@ -136,12 +137,11 @@ export function House({ spotify }: { spotify: boolean }) {
     const events = ["scroll", "pointerdown", "touchstart", "keydown"] as const;
     const unlisten = () => events.forEach((e) => window.removeEventListener(e, wake));
     function wake() {
-      woken = true;
       unlisten();
       idle();
     }
     const begin = () => {
-      if (!phone || poster || woken) idle();
+      if (!phone || poster) idle();
       else events.forEach((e) => window.addEventListener(e, wake, { passive: true }));
     };
     const onResize = () => live.current?.cover(coverOf(now.current.page));
@@ -158,15 +158,6 @@ export function House({ spotify }: { spotify: boolean }) {
     };
   }, [spotify]);
 
-  /** Walk up to the bookshelf, then through it. */
-  const enterLibrary = (e: MouseEvent) => {
-    if (!live.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    const html = document.documentElement;
-    html.dataset.walking = "true";
-    void live.current.goTo("shelf", { right: 0, bottom: 0 }).then(() => router.push(LIBRARY));
-  };
-
   const here = ROOMS.find((r) => r.id === room)!;
   return (
     <div className="c-house" data-page={page || undefined}>
@@ -176,7 +167,7 @@ export function House({ spotify }: { spotify: boolean }) {
           <img
             className="c-house__still"
             src={`/house/${view}.webp`}
-            alt={page ? "" : ALT[room]}
+            alt={page || library ? "" : ALT[room]}
             width={page ? 1300 : 2400}
             height="1000"
             fetchPriority="high"
@@ -190,15 +181,14 @@ export function House({ spotify }: { spotify: boolean }) {
               key={d.href}
               href={d.href}
               className="c-rooms__room"
-              aria-current={d.room === room ? (page ? "true" : "page") : undefined}
-              onClick={d.href === LIBRARY ? enterLibrary : undefined}
+              aria-current={d.room === (library ? "library" : room) ? (page ? "true" : "page") : undefined}
             >
               {d.name}
             </Link>
           ))}
         </nav>
       </header>
-      {page ? null : (
+      {page || library ? null : (
         <main className="c-home" id="top">
           <div className="c-home__words">
             <h1 className="c-name">Moshe Malka</h1>
@@ -214,7 +204,6 @@ export function House({ spotify }: { spotify: boolean }) {
                 data-spot={s.id}
                 hidden={s.room !== room}
                 style={s.style}
-                onClick={s.href === LIBRARY ? enterLibrary : undefined}
                 ref={(el) => {
                   if (el) labels.current.set(s.id, el);
                   else labels.current.delete(s.id);

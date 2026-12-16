@@ -1,6 +1,8 @@
 import type { GetStaticProps } from "next";
+import Link from "next/link";
 import { Page } from "@/components/site/Page";
-import { LIFE, MISSED, PLACES } from "@/lib/life";
+import { Icon } from "@/components/site/parts";
+import { LIFE } from "@/lib/life";
 
 type Props = { year: number };
 
@@ -14,7 +16,7 @@ const section = (id: string) => {
   return s;
 };
 
-function Prose({ id, children }: { id: string; children?: React.ReactNode }) {
+function Prose({ id }: { id: string }) {
   const s = section(id);
   return (
     <>
@@ -25,7 +27,6 @@ function Prose({ id, children }: { id: string; children?: React.ReactNode }) {
         {s.paragraphs.map((p) => (
           <p key={p}>{p}</p>
         ))}
-        {children}
       </div>
     </>
   );
@@ -37,7 +38,7 @@ export default function LifePage({ year }: Props) {
       path="/life"
       name="Life"
       title="Life: Moshe Malka Away From the Keyboard"
-      description="Who Moshe Malka is outside work: a Moroccan, Persian, Syrian and Iraqi family, faith, home, chess, a watch, and the places he has been."
+      description="Who Moshe Malka is outside work: a Moroccan, Persian, Syrian and Iraqi family, faith, home, chess and a watch."
       lede="The parts that don’t go on a résumé."
       year={year}
     >
@@ -54,17 +55,10 @@ export default function LifePage({ year }: Props) {
         <section id="things" aria-labelledby="things-h">
           <Prose id="things" />
         </section>
-        <section id="places" aria-labelledby="places-h">
-          <Prose id="places">
-            <ul className="c-chips" aria-label="Places I’ve been">
-              {PLACES.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-            <p className="c-life__missed">Planned and missed: {MISSED.join(", ")}.</p>
-          </Prose>
-        </section>
       </div>
+      <Link className="c-textlink" href="/places">
+        Where I’ve been, in photos {Icon.arrow}
+      </Link>
       <figure className="c-life__quote">
         <blockquote>
           <p>I rather be rejected for who I think I am than who I projected to be.</p>

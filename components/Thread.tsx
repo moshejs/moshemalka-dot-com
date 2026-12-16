@@ -6,7 +6,7 @@ export function Thread() {
         How it fits together
       </h2>
       <p>
-        Markets in one room and Kabbalah on the balcony can look like two different people.
+        Bond math next to Hebrew dictionaries can look like two different people.
         It&rsquo;s the same habit. A Treasury quote written 105&#8209;16+, an options expiry that
         moves for a holiday, a Hebrew word&rsquo;s value in gematria: each is a system with exact
         rules that most people take on trust. I write the rules down as code, test them, and draw

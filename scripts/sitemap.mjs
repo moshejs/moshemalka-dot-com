@@ -32,9 +32,9 @@ const PAGES = [
     sources: ["pages/books.tsx", "data/library.json"],
   },
   {
-    path: "/kabbalah",
+    path: "/places",
     priority: "0.6",
-    sources: ["pages/kabbalah.tsx", "components/Shevirah.tsx", "data/library.json"],
+    sources: ["pages/places.tsx", "data/places.json"],
   },
   {
     path: "/life",
@@ -54,7 +54,7 @@ const PAGES = [
   {
     path: "/study",
     priority: "0.5",
-    sources: ["pages/study", "components/study", "data/library.json"],
+    sources: ["pages/study", "data/shelf.json", "data/library.json"],
   },
 ];
 

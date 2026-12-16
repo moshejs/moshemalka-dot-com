@@ -7,10 +7,10 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 
 const base = process.argv[2] ?? "http://localhost:3000";
-const ROOMS = { living: "/", den: "/#den", bedroom: "/#bedroom" };
+const ROOMS = { living: "/", den: "/#den", bedroom: "/#bedroom", library: "/study" };
 const THINGS = {
-  tv: "/music", shelf: "/books", chess: "/life", watch: "/life#things", balcony: "/life#places",
-  desk: "/work", gallery: "/projects", bed: "/now", terrace: "/kabbalah",
+  tv: "/music", shelf: "/books", chess: "/life", watch: "/life#things",
+  desk: "/work", screens: "/projects", gallery: "/places", bed: "/now",
 };
 // Rooms are wider than most screens, so `object-fit: cover` scales by height
 // and the labels, which are placed in frame heights, stay on their things.
@@ -39,12 +39,14 @@ for (const [name, path, width, height] of shots) {
   console.log(`public/house/${name}.webp ${info.width}x${info.height} ${(info.size / 1024).toFixed(1)} KB`);
   await page.close();
 }
-// The share card: the living room with the name over it, as a visitor sees it.
-const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
-await card.goto(new URL("/?poster", base).href, { waitUntil: "load" });
-await card.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
-await card.addStyleTag({ content: ".c-rooms,.c-home__spots,.c-home__hint{display:none!important}" });
-await card.waitForTimeout(2500);
-const og = await sharp(await card.screenshot()).resize(1200, 630).jpeg({ quality: 84, mozjpeg: true }).toFile("public/og-image.jpg");
-console.log(`public/og-image.jpg ${(og.size / 1024).toFixed(1)} KB`);
+// The share cards: the living room with the name over it, as a visitor sees it, and the shelf.
+for (const [path, file] of [["/", "og-image"], ["/study", "og-library"]]) {
+  const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
+  await card.goto(new URL(`${path}?poster`, base).href, { waitUntil: "load" });
+  await card.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
+  await card.addStyleTag({ content: ".c-rooms,.c-home__spots,.c-home__hint,.c-library__ways{display:none!important}" });
+  await card.waitForTimeout(2500);
+  const og = await sharp(await card.screenshot()).resize(1200, 630).jpeg({ quality: 84, mozjpeg: true }).toFile(`public/${file}.jpg`);
+  console.log(`public/${file}.jpg ${(og.size / 1024).toFixed(1)} KB`);
+}
 await browser.close();

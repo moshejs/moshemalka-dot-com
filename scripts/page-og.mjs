@@ -1,22 +1,13 @@
-// Writes the per-page share cards (1200×630 JPEG) for the two pages that have
-// their own look:
-//   public/name/og.jpg   "The Name Moshe": its hero (letters in the water,
-//                        their values, the title)
-//   public/og-study.jpg  The Study: the lamplit room
-//
-// Each is a screenshot of the real page, so the card always matches it.
-// Run against a production build, after changing either page:
+// Writes public/name/og.jpg, the 1200×630 share card of "The Name Moshe": its
+// hero, screenshotted from the real page so the card always matches it. The
+// house's own cards come from scripts/room-poster.mjs.
 //   yarn build && yarn start -p 3000
-//   node scripts/page-og.mjs [baseUrl] [name|study]
-//
-// The Study needs WebGL; like scripts/study-shot.mjs this uses the Mac's GPU
-// by default (GPU=swiftshader elsewhere).
+//   node scripts/page-og.mjs [baseUrl]
 import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
-const only = process.argv[3];
 const out = (rel) => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
 const angle = process.env.GPU ?? (process.platform === "darwin" ? "metal" : "swiftshader");
 
@@ -40,7 +31,7 @@ async function shoot(page, file) {
   }
 }
 
-if (!only || only === "name") {
+{
   const page = await context.newPage();
   await page.goto(`${base}/name/index.html`, { waitUntil: "networkidle" });
   // The card is the hero alone: the letters, their values and the title.
@@ -69,20 +60,6 @@ if (!only || only === "name") {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
   await shoot(page, "name/og.jpg");
-  await page.close();
-}
-
-if (!only || only === "study") {
-  const page = await context.newPage();
-  await page.goto(`${base}/study`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => !!(window.__studyProbe || window.__studyState), { timeout: 60000 });
-  await page.waitForTimeout(7000); // fonts → spines, arrival dolly, shadow/AO settle
-  // Keep the title; drop the Home link, the count and the instructions.
-  await page.addStyleTag({
-    content: `.study header > a, .study header > p, .study footer { visibility: hidden !important; }`,
-  });
-  await page.waitForTimeout(300);
-  await shoot(page, "og-study.jpg");
   await page.close();
 }
 

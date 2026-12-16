@@ -1,7 +1,6 @@
 import {
   AdditiveBlending,
   Color,
-  CylinderGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -10,13 +9,11 @@ import {
   PlaneGeometry,
   PointLight,
   Scene,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
   type Texture,
   TextureLoader,
-  Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { FLOOR2 } from "@/lib/house";
@@ -59,8 +56,7 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
   scene.background = new Color("#150d12");
   const down = new Group();
   const up = new Group();
-  const outside = new Group();
-  scene.add(down, up, outside);
+  scene.add(down, up);
 
   const loader = new TextureLoader();
   const load = (url: string, use: (t: Texture) => void) =>
@@ -121,7 +117,7 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
     m.translateZ(0.0085);
   }
 
-  /* ── His pictures, in the frames on the walls ── */
+  /* ── His photographs, in the frames on the walls ── */
   const picture = (url: string, w: number, h: number, at: Place, turn: number, parent: Object3D, level: number) => {
     const m = new MeshBasicMaterial({ color: "#1a1512" });
     const mesh = new Mesh(new PlaneGeometry(w, h), m);
@@ -135,13 +131,11 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
     });
   };
   picture("/moshe.jpg", 0.4, 0.52, [0.08, 1.58, BACK + 0.018], 0, down, 0.85);
-  picture("/shevirah/ten-sefirot-800.webp", 1.3, 0.8125, [-X + 0.023, 1.62, -1.2], Math.PI / 2, down, 1.5);
-  picture("/shevirah/gates-800.webp", 1, 0.625, [1.15, F + 1.55, BACK + 0.018], 0, up, 1.4);
-  ["hub", "four-shells", "gates", "taryag", "sefat-emet", "ten-sefirot"].forEach((n, i) =>
-    picture(`/shevirah/${n}-800.webp`, 0.82, 0.5125, [-X + 0.023, F + (i < 3 ? 1.8 : 1.15), 5.06 + (i % 3) * 0.95], Math.PI / 2, up, 1.7),
-  );
-  // the drawing over the cabinet
-  picture("/shevirah/taryag-800.webp", 0.5, 0.68, [-X + 0.023, 1.72, 1.15], Math.PI / 2, down, 1.3);
+  picture("/house/wall/couch.webp", 1.3, 0.8125, [-X + 0.023, 1.62, -1.2], Math.PI / 2, down, 0.95);
+  picture("/house/wall/cabinet.webp", 0.5, 0.68, [-X + 0.023, 1.72, 1.15], Math.PI / 2, down, 0.85);
+  picture("/house/wall/bedroom.webp", 1, 0.625, [1.15, F + 1.55, BACK + 0.018], 0, up, 0.85);
+  for (let i = 0; i < 6; i++)
+    picture(`/house/wall/den-${i + 1}.webp`, 0.82, 0.5125, [-X + 0.023, F + (i < 3 ? 1.8 : 1.15), 5.06 + (i % 3) * 0.95], Math.PI / 2, up, 0.95);
 
   /* ── The glow around each lamp ── */
   const glowMap = texture(drawGlow());
@@ -176,33 +170,6 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
   const key = new PointLight("#ffd9b0", 1.6, 3, 1.6);
   key.position.set(-1.2, 1.75, 1.15);
   scene.add(key);
-
-  /* ── The ten sefirot, as stars over the city ── */
-  const tree: [number, number][] = [
-    [0, 4], [1, 3.3], [-1, 3.3], [1, 2.2], [-1, 2.2], [0, 1.65], [1, 1.05], [-1, 1.05], [0, 0.5], [0, -0.35],
-  ];
-  const paths = [
-    [0, 1], [0, 2], [0, 5], [1, 2], [1, 3], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5], [3, 6],
-    [4, 5], [4, 7], [5, 6], [5, 7], [5, 8], [6, 7], [6, 8], [6, 9], [7, 8], [7, 9], [8, 9],
-  ];
-  const star = (i: number) => new Vector3(-1.75 + tree[i][0] * 0.72, F + 2.0 + tree[i][1] * 0.56, BACK - 6.6);
-  const line = new MeshBasicMaterial({ color: "#ffe9c9", transparent: true, opacity: 0.42 });
-  for (const [a, b] of paths) {
-    const from = star(a);
-    const to = star(b);
-    const m = new Mesh(new CylinderGeometry(0.006, 0.006, from.distanceTo(to), 5), line);
-    m.position.copy(from).add(to).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.sub(from).normalize());
-    outside.add(m);
-  }
-  const point = new MeshBasicMaterial({ color: new Color("#fff8ea").multiplyScalar(2) });
-  tree.forEach((_, i) => {
-    const at = star(i);
-    const m = new Mesh(new SphereGeometry(0.045, 16, 12), point);
-    m.position.copy(at);
-    outside.add(m);
-    glow([at.x, at.y, at.z], 0.62, 0.8, outside);
-  });
 
   return { scene, down, up, watch };
 }

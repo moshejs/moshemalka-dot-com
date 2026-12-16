@@ -1,0 +1,142 @@
+[
+  {
+    "place": "Marrakesh",
+    "slug": "marrakesh",
+    "year": 2025,
+    "what": "A tiled gate",
+    "alt": "A wall fountain in Marrakesh: an arch of blue, green and ochre zellige tile inside a carved frame.",
+    "w": 1120,
+    "h": 1400,
+    "small": 640
+  },
+  {
+    "place": "Madrid",
+    "slug": "madrid",
+    "year": 2025,
+    "what": "The Segovia viaduct at sundown",
+    "alt": "The concrete arch of Madrid’s Segovia viaduct, with an orange sunset and trees under it.",
+    "w": 1400,
+    "h": 1050,
+    "small": 640
+  },
+  {
+    "place": "Barcelona",
+    "slug": "barcelona",
+    "year": 2025,
+    "what": "Casa Batlló",
+    "alt": "The front of Casa Batlló in Barcelona: mask-shaped balconies, bone-like window frames and a wall of broken blue tile.",
+    "w": 1400,
+    "h": 1050,
+    "small": 640
+  },
+  {
+    "place": "Paris",
+    "slug": "paris",
+    "year": 2024,
+    "what": "The Eiffel Tower, early",
+    "alt": "The Eiffel Tower in silhouette, the sun low beside it and small clouds across a blue sky.",
+    "w": 980,
+    "h": 1400,
+    "small": 560
+  },
+  {
+    "place": "London",
+    "slug": "london",
+    "year": 2024,
+    "what": "The Thames at blue hour",
+    "alt": "Lit brick buildings along the Thames in London after sunset, seen across dark blue water.",
+    "w": 1050,
+    "h": 1400,
+    "small": 600
+  },
+  {
+    "place": "Milan",
+    "slug": "milan",
+    "year": 2025,
+    "what": "Milano Centrale",
+    "alt": "A half-round window high in Milan’s central station, under a deep carved stone arch, in black and white.",
+    "w": 1400,
+    "h": 1050,
+    "small": 640
+  },
+  {
+    "place": "Lake Como",
+    "slug": "lake-como",
+    "year": 2025,
+    "what": "Off Varenna",
+    "alt": "A sailboat at anchor on Lake Como, with blue mountains on both sides.",
+    "w": 1400,
+    "h": 933,
+    "small": 640
+  },
+  {
+    "place": "São Paulo",
+    "slug": "sao-paulo",
+    "year": 2025,
+    "what": "The Oca, Ibirapuera Park",
+    "alt": "The Oca in São Paulo: a low white concrete dome with three round windows, in black and white.",
+    "w": 1400,
+    "h": 1166,
+    "small": 640
+  },
+  {
+    "place": "Cancún",
+    "slug": "cancun",
+    "year": 2025,
+    "what": "The lagoon at sunset",
+    "alt": "The sun going down over the lagoon in Cancún, with dark trees in front.",
+    "w": 1400,
+    "h": 933,
+    "small": 640
+  },
+  {
+    "place": "Punta Cana",
+    "slug": "punta-cana",
+    "year": 2017,
+    "what": "From the water",
+    "alt": "Turquoise water off Punta Cana, a line of palms on the shore and a storm cloud behind.",
+    "w": 1400,
+    "h": 1400,
+    "small": 640
+  },
+  {
+    "place": "Antigua",
+    "slug": "antigua",
+    "year": 2025,
+    "what": "Shirley Heights",
+    "alt": "A green inlet in Antigua seen through a stone arch of the old fort at Shirley Heights.",
+    "w": 933,
+    "h": 1400,
+    "small": 533
+  },
+  {
+    "place": "Barbados",
+    "slug": "barbados",
+    "year": 2025,
+    "what": "The mouth of a cave",
+    "alt": "Looking out of a cave in Barbados onto rippled sand, grass and a bright blue sea.",
+    "w": 1400,
+    "h": 933,
+    "small": 640
+  },
+  {
+    "place": "Key West",
+    "slug": "key-west",
+    "year": 2026,
+    "what": "Sundown from Mallory Square",
+    "alt": "A huge yellow sun touching the sea at Key West under an orange sky.",
+    "w": 933,
+    "h": 1400,
+    "small": 533
+  },
+  {
+    "place": "Miami",
+    "slug": "miami",
+    "year": 2023,
+    "what": "Biscayne Bay",
+    "alt": "Sunset clouds in orange and grey over Biscayne Bay, with Miami’s towers small on the horizon.",
+    "w": 1400,
+    "h": 560,
+    "small": 640
+  }
+]

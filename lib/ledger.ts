@@ -356,10 +356,10 @@ export const LEDGER: readonly LedgerEntry[] = [
     source: "https://name.moshemalka.com/",
   },
   {
-    name: "The Study",
+    name: "Library",
     url: "https://moshemalka.com/study",
     section: "site",
-    what: "A 3D library of the books I've read, shelved by subject.",
+    what: "The bookcase in this site's 3D living room: the books I've read, to take down and look at.",
     status: "live",
     source: "https://moshemalka.com/study",
   },

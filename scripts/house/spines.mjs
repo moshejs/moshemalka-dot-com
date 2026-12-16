@@ -1,5 +1,5 @@
 // Letters the real books: one atlas of every spine, plus each book's size and
-// colour, for the living-room shelf. Uses the same drawing code as /study.
+// colour, for the living-room shelf.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -8,12 +8,12 @@ import sharp from "sharp";
 const { outputFiles } = await build({
   stdin: {
     contents: `
-      import { getSpineMaps, setTextureFont } from "./components/study/spineTexture";
+      import { drawSpine, setLettering } from "./components/home/spines";
       import { colorFromString } from "./lib/colorFromString";
       import lib from "./data/library.json";
       const hash = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
       window.go = () => {
-        setTextureFont("'EB Garamond', Garamond, 'Iowan Old Style', Georgia, serif");
+        setLettering("'EB Garamond', Garamond, 'Iowan Old Style', Georgia, serif");
         const atlas = document.createElement("canvas"); atlas.width = atlas.height = 4096;
         const ctx = atlas.getContext("2d"); ctx.fillStyle = "#3a2a1e"; ctx.fillRect(0, 0, 4096, 4096);
         let x = 0, y = 0; const books = [];
@@ -22,7 +22,7 @@ const { outputFiles } = await build({
           const hard = pages > 420 || h % 3 === 0;
           const t = Math.min(0.062, Math.max(0.021, 0.013 + pages * 0.000062)), tall = 0.205 + (h % 11) * 0.0075;
           const color = b.spineColor ?? colorFromString(b.title);
-          const img = getSpineMaps({ id: b.id, title: b.title, author: b.authors[0], color, binding: hard ? "hard" : "paper", width: t, height: tall }).map.image;
+          const img = drawSpine({ title: b.title, author: b.authors[0], color, binding: hard ? "hard" : "paper", width: t, height: tall });
           const H = 660, W = Math.round(H * t / tall);
           if (x + W + 4 > 4096) { x = 0; y += H + 4; }
           ctx.drawImage(img, x, y, W, H);

@@ -512,77 +512,6 @@ a:hover > .c-arrow { transform: translate(2px, -2px); }
   color: var(--muted);
 }
 
-/* ── Shevirah ─────────────────────────────────────────────── */
-
-.c-showcase { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
-.c-showcase__notes { margin: 18px 0 26px; }
-.c-showcase__notes li:first-child { padding-top: 0; }
-.c-showcase__hero {
-  display: block;
-  border-left: 1px solid var(--border);
-  background: #0d0a08;
-}
-.c-showcase__hero img,
-.c-gallery__frame img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-}
-.c-showcase__hero img { transition: opacity 160ms var(--ease-out); }
-.c-showcase__hero:hover img { opacity: 0.88; }
-
-.c-gallery {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 28px 24px;
-  margin: 32px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.c-gallery li { grid-column: span 2; }
-.c-gallery li:nth-child(-n + 2) { grid-column: span 3; }
-.c-gallery__item { display: grid; gap: 4px; }
-.c-gallery__frame {
-  display: block;
-  aspect-ratio: 16 / 10;
-  margin-bottom: 10px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: #0d0a08;
-  box-shadow: var(--edge), var(--lift);
-  transition: border-color 160ms var(--ease-out);
-}
-.c-gallery__item:hover .c-gallery__frame { border-color: var(--border-2); }
-.c-gallery__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  color: var(--ink);
-  transition: color 160ms var(--ease-out);
-}
-.c-gallery__item:hover .c-gallery__title { color: var(--z-blue-hi); }
-.c-gallery__caption { font-size: 0.9375rem; line-height: 1.5; color: var(--muted); }
-
-@container page (max-width: 960px) {
-  .c-showcase { grid-template-columns: minmax(0, 1fr); }
-  .c-showcase__hero { border-left: 0; border-top: 1px solid var(--border); }
-  .c-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .c-gallery li,
-  .c-gallery li:nth-child(-n + 2) { grid-column: auto; }
-}
-@container page (max-width: 560px) {
-  .c-gallery { grid-template-columns: minmax(0, 1fr); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .c-showcase__hero img,
-  .c-gallery__frame,
-  .c-gallery__title { transition: none; }
-}
-
 /* ── Studio ───────────────────────────────────────────────── */
 
 .c-studio {
@@ -1461,8 +1390,7 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 
 /* ── The thread (home) ────────────────────────────────────── */
 
-/* One column of prose between Open source and Shevirah, where the page turns
-   from markets to Kabbalah. Same measure and type as the About copy. */
+/* One column of prose. Same measure and type as the About copy. */
 .c-thread .c-h2 { margin-bottom: 20px; }
 .c-thread p {
   margin: 0 0 1em;
@@ -1641,7 +1569,6 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 }
 .c-life__text { max-width: 62ch; }
 .c-life__text p { margin: 0 0 1em; font-size: 1.125rem; line-height: 1.7; color: var(--muted); text-wrap: pretty; }
-.c-life__text .c-life__missed { margin: 18px 0 0; font-size: 1rem; color: var(--soft); }
 .c-life__quote { margin: clamp(40px, 6cqi, 80px) 0 0; }
 .c-life__quote blockquote { margin: 0; }
 .c-life__quote p {
@@ -1658,6 +1585,16 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   .c-booklist { columns: 1; }
   .c-life > section { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Places ── */
+.c-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2.6cqi, 22px); margin-top: clamp(28px, 4cqi, 44px); }
+.c-places ul { display: grid; align-content: start; gap: clamp(20px, 4cqi, 32px); margin: 0; padding: 0; list-style: none; }
+.c-places figure { margin: 0; }
+.c-places img { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--border); }
+.c-places figcaption { display: grid; margin-top: 8px; line-height: 1.4; }
+.c-places__name { font-weight: 650; color: var(--ink); }
+.c-places__what { font-size: 0.9375rem; color: var(--muted); }
+.c-places__rest { margin: clamp(28px, 4cqi, 44px) 0 0; color: var(--muted); }
 
 /* ── The house ────────────────────────────────────────────── */
 
@@ -1760,6 +1697,20 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   .c-spot__object { display: none; }
   .c-home__hint { display: block; }
 }
+
+/* The library: the shelf, with the words out of the way of the books. */
+.c-library { position: relative; z-index: 3; height: 100vh; height: 100svh; overflow: hidden; pointer-events: none; }
+.c-library .c-home__words { left: clamp(20px, 4vw, 64px); }
+.c-library .c-name { font-family: var(--font-sans), sans-serif; font-size: clamp(2rem, 3.4vw, 3rem); }
+.c-library .c-home__line { margin-top: 4px; }
+@media (max-aspect-ratio: 1/1) { .c-library .c-home__hint { display: block; font-family: var(--font-sans), sans-serif; } }
+.c-library .c-home__line { font-family: var(--font-sans), sans-serif; }
+.c-library__words--away { opacity: 0; visibility: hidden; }
+.c-library__ways { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 12px 0 0; font: 550 0.9375rem/1.4 var(--font-sans), sans-serif; pointer-events: auto; width: fit-content; }
+.c-library__ways > * { display: inline-flex; align-items: center; min-height: 44px; color: #fffaf1; }
+.c-library__ways button { padding: 0 18px; border: 0; border-radius: 12px; background: #fff3df; color: #21140d; font: inherit; cursor: pointer; }
+.c-library__ways button:hover { background: #fff; }
+.c-library__ways a { text-decoration: underline; text-underline-offset: 4px; }
 
 /* A page is a panel in the room: beside what you walked up to, or on a phone
    a sheet under it. It is the query container for everything inside, so the

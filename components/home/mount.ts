@@ -23,7 +23,9 @@ import {
 import { handAngles, nyTime } from "@/lib/nyTime";
 import { SPOTS, VIEWS, poseOf, project, route, type Pose, type Vec3, type ViewId, type Zone } from "@/lib/house";
 import type { SpotifyState } from "@/lib/stats";
+import type { Shelved } from "@/lib/shelf";
 import { Baker, type Floor } from "./baked";
+import { Hand, type Volume } from "./hand";
 import { LAMPS, buildLive } from "./scene";
 import { makeTv } from "./tv";
 
@@ -45,6 +47,15 @@ export type House = {
   cover(c: Cover): void;
   /** Put a track on the TV. */
   play(s: SpotifyState): void;
+  /** Take a book off the shelf, or put back the one in hand. */
+  take(b: Volume | null, cover: Cover): void;
+  /** Lean a book out under the pointer. */
+  point(b: Volume | null): void;
+  /** What you are looking at and through, in the middle of the uncovered screen. */
+  pose(): Pose;
+  /** The books on the shelf, which the library page brings with it, and the face
+      to letter a cover in when there is no picture of one. */
+  shelve(books: Shelved[], font: string): void;
   dispose(): void;
 };
 
@@ -69,7 +80,7 @@ type Walk = {
   far: boolean;
   seconds: number;
   t: number;
-  from: Facing & { fov: number; right: number; bottom: number };
+  from: Facing & { fov: number } & Cover;
   to: Facing & { fov: number; zone: Zone };
   done: () => void;
 };
@@ -263,6 +274,10 @@ export function mountHouse(
   let view = opts.start;
   let zone = VIEWS[view].zone;
   let cover = { ...opts.cover };
+  /** The cover as drawn, which follows a step behind. */
+  let shift = { ...cover };
+  let books: Shelved[] = [];
+  const hand = new Hand(down, () => (dirty = true));
   let walk: Walk | null = null;
   const pos = new Vector3();
   let face: Facing = { yaw: 0, pitch: 0 };
@@ -367,7 +382,11 @@ export function mountHouse(
       if (zone === "living") dirty = true;
     }
 
-    let shift = cover;
+    if (!walk && (Math.abs(cover.right - shift.right) > 0.5 || Math.abs(cover.bottom - shift.bottom) > 0.5)) {
+      const near = reduced.matches || poster ? 1 : 1 - Math.exp(-dt * 5);
+      shift = { right: MathUtils.lerp(shift.right, cover.right, near), bottom: MathUtils.lerp(shift.bottom, cover.bottom, near) };
+      dirty = true;
+    }
     if (walk) {
       walk.t = Math.min(1, walk.t + dt / walk.seconds);
       const e = MathUtils.smoothstep(walk.t, 0, 1);
@@ -403,6 +422,11 @@ export function mountHouse(
     if (shift.right || shift.bottom) camera.setViewOffset(w, h, shift.right / 2, shift.bottom / 2, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    if (books.length) {
+      const toward = ahead.clone().sub(at);
+      const free = (h - shift.bottom) / h;
+      if (hand.step(dt, books, at, toward, camera.fov, Math.min(0.52, free * 0.62), reduced.matches)) dirty = true;
+    }
     renderer.render(scene, camera);
 
     if (!walk) {
@@ -443,13 +467,13 @@ export function mountHouse(
 
   return {
     goTo(id, next) {
-      const was = walk ? { ...walk.from } : null;
       finish();
-      const here = { ...face, yaw: face.yaw + turned, fov: camera.fov, ...(was ? { right: was.right, bottom: was.bottom } : cover) };
+      const here = { ...face, yaw: face.yaw + turned, fov: camera.fov, ...shift };
       turn = turned = 0;
       view = id;
       cover = { ...next };
       if (reduced.matches || poster) {
+        shift = { ...cover };
         settle();
         return Promise.resolve();
       }
@@ -484,6 +508,18 @@ export function mountHouse(
       cover = { ...c };
       dirty = true;
     },
+    shelve(b, font) {
+      books = b;
+      hand.font = font;
+    },
+    take(b, next) {
+      cover = { ...next };
+      // it is brought to where you stand, not to where you had turned
+      if (b) turn = 0;
+      hand.take(b);
+    },
+    point: (b) => hand.point(b),
+    pose: () => ({ position: at.toArray() as unknown as Vec3, lookAt: ahead.toArray() as unknown as Vec3, fov: camera.fov }),
     play(s) {
       void tv.show(s).then(() => (dirty = true));
     },
@@ -514,6 +550,7 @@ export function mountHouse(
       });
       watch.dispose();
       tv.map.dispose();
+      hand.dispose();
       baker.dispose();
       for (const e of envs) e.dispose();
       pmrem.dispose();

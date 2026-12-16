@@ -7,8 +7,8 @@ const root = join(__dirname, "..");
 describe("the house", () => {
   it.each(SPOTS)("$object opens something that exists", ({ href }) => {
     const [path, hash = ""] = href.split("#");
-    if (href === LIBRARY) return expect(existsSync(join(root, "pages/study/index.tsx"))).toBe(true);
     expect(viewFor(path, hash && `#${hash}`)).not.toBeNull();
+    if (href === LIBRARY) return expect(existsSync(join(root, "pages/study/index.tsx"))).toBe(true);
     if (path === "/") return expect(ROOMS.map((r) => r.href)).toContain(href);
     const file = join(root, "pages", `${path}.tsx`);
     expect(existsSync(file)).toBe(true);
@@ -17,7 +17,7 @@ describe("the house", () => {
 
   it("walks to the view its page is seen from", () => {
     for (const s of SPOTS) {
-      if (s.id === "stairs" || s.href === LIBRARY) continue;
+      if (s.id === "stairs") continue;
       const [path, hash = ""] = s.href.split("#");
       expect(viewFor(path, hash && `#${hash}`)).toBe(s.id);
       expect(VIEWS[s.id].room).toBe(s.room);
@@ -31,6 +31,15 @@ describe("the house", () => {
     }
   });
 
+  // a phone sees a slice of the room: there must be something to tap in it
+  it.each(ROOMS.map((r) => r.id))("shows a label in the %s on a phone without dragging", (room) => {
+    const seen = SPOTS.filter((s) => s.room === room).filter((s) => {
+      const p = project(s.at, poseOf(room, "tall"));
+      return p && Math.abs(p.x) < 0.2 && Math.abs(p.y) < 0.4;
+    });
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
   it("takes the stairs between floors, and the same way back", () => {
     const up = route("living", "den");
     const down = route("den", "living");
@@ -38,7 +47,7 @@ describe("the house", () => {
     expect(up[0][1]).toBeLessThan(FLOOR2);
     expect(up[up.length - 1][1]).toBeGreaterThan(FLOOR2 + 1);
     expect(route("den", "den")).toEqual([]);
-    const zones: Zone[] = ["living", "den", "bedroom", "terrace"];
+    const zones: Zone[] = ["living", "den", "bedroom"];
     for (const a of zones) for (const b of zones) if (a !== b) expect(route(a, b).length).toBeGreaterThan(0);
   });
 

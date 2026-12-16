@@ -63,12 +63,14 @@ Feel free to fork the project, submit issues, or send pull requests. Feedback an
 
 You can deploy this Next.js project using the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js. Check out the [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
 
-### The Study (`/study`)
+### The library (`/study`)
 
-A lamplit 3D study — walnut bookcases, a dusk window, banker's lamp, Chesterfield — that
-shelves the books I've read. Take a book down and it turns in your hands to show its
-cover, with a library catalog card (and an Amazon link) beside it. `←`/`→` browse
-neighbouring books; `esc` puts it back.
+The bookcase in the house's living room. Point at a spine to read it and click to take
+the book down: it turns in front of you to show its cover, with a library catalog card
+(and an Amazon link) beside it. `←`/`→` browse neighbouring books; `esc` puts it back.
+
+The books are part of the baked room (`scripts/house`). `components/home/hand.ts` lifts
+one out of it, and `data/shelf.json` says where each one stands.
 
 There's no database: the whole library is one file, **`data/library.json`**, read at
 build time (`getStaticProps`), so the page stays fully static.
@@ -99,5 +101,5 @@ and set `"shelf": "philosophy"` on books; each named shelf starts a fresh bay.
 
 Amazon links use the Associates tag in `lib/amazon.ts` (`NEXT_PUBLIC_AMAZON_TAG` overrides it).
 
-`node scripts/study-shot.mjs <prefix>` renders the room headlessly (desktop + phone),
-takes a book down, and screenshots each step — useful since WebGL needs a real GPU path.
+After changing the books, redo the shelf: `spines.mjs`, `shelf.mjs` and the bake, in
+`scripts/house/README.md`.

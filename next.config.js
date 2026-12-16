@@ -5,7 +5,7 @@
 // effect on its own. JSON-LD and __NEXT_DATA__ are data, and gtag is
 // configured from the bundle.
 // Image hosts: Spotify album art on the homepage, Open Library covers (which
-// redirect to archive.org) in the Study, and the GA pixel.
+// redirect to archive.org) in the library, and the GA pixel.
 // Vercel injects its comments toolbar into preview deployments only; allow
 // its hosts there (https://vercel.com/docs/vercel-toolbar) and nowhere else.
 const preview = process.env.VERCEL_ENV === 'preview'
