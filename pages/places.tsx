@@ -67,7 +67,8 @@ export default function PlacesPage({ year }: Props) {
                     alt={p.alt}
                     width={p.w}
                     height={p.h}
-                    loading={p.n < 2 ? "eager" : "lazy"}
+                    loading="lazy"
+                    fetchPriority="low"
                     decoding="async"
                   />
                   <figcaption>
