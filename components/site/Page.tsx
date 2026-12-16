@@ -27,7 +27,6 @@ export function Leave({ path }: { path: PagePath }) {
   );
 }
 
-const OG_ALT = "Moshe Malka: a living room in the evening, with a chessboard, a wall of books and a city past the balcony";
 
 /** Head tags and JSON-LD for a page below home. The @ids match the homepage's
     graph, so every page describes one Person. */
@@ -81,6 +80,7 @@ function PageHead({
       ...(extra ?? []),
     ],
   };
+  const card = cardOf(path);
   return (
     <Head>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -94,20 +94,32 @@ function PageHead({
       <meta property="og:url" content={url} />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={description} />
-      <meta property="og:image" content={`${SITE_URL}/og-image.jpg`} />
+      <meta property="og:image" content={card.image} />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
-      <meta property="og:image:alt" content={OG_ALT} />
+      <meta property="og:image:alt" content={card.alt} />
       <meta property="og:locale" content="en_US" />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
-      <meta name="twitter:image" content={`${SITE_URL}/og-image.jpg`} />
-      <meta name="twitter:image:alt" content={OG_ALT} />
+      <meta name="twitter:image" content={card.image} />
+      <meta name="twitter:image:alt" content={card.alt} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }} />
     </Head>
   );
 }
+
+/** Each page's own share card, made by scripts/room-poster.mjs: its view of the house beside its title. */
+const CARDS: Record<string, string> = {
+  "/work": "The desk in the den, with two screens of code.",
+  "/projects": "The two screens on the desk in the den, full of code.",
+  "/music": "The TV on the living-room wall at dusk.",
+  "/books": "The living-room bookcase, full of books.",
+  "/places": "Six framed travel photographs on the den's green wall.",
+  "/life": "A chessboard set up on the living-room table.",
+  "/now": "The bed, with a lamp lit beside it.",
+};
+export const cardOf = (path: string) => ({ image: `${SITE_URL}/og${path}.jpg`, alt: `${CARDS[path]} From moshemalka.com.` });
 
 export function SiteFoot({ year }: { year: number }) {
   return (

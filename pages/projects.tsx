@@ -1,7 +1,7 @@
 import Head from "next/head";
 import Link from "next/link";
 import type { GetStaticProps } from "next";
-import { Leave, SiteFoot } from "@/components/site/Page";
+import { cardOf, Leave, SiteFoot } from "@/components/site/Page";
 import { Thread } from "@/components/Thread";
 import downloads from "@/data/npm-downloads.json";
 import {
@@ -25,7 +25,6 @@ const PATH = "/projects";
 const TITLE = "Projects by Moshe Malka: Everything, With Its Real Status";
 const DESCRIPTION =
   "Every project Moshe Malka has put at a public address: products, client builds, npm packages and experiments, each with its status today and real download counts.";
-const OG_ALT = "Moshe Malka: a living room in the evening, with a chessboard, a wall of books and a city past the balcony";
 
 const NPM: NpmDownloads = downloads;
 
@@ -164,16 +163,16 @@ export default function ProjectsPage({ year }: Props) {
         <meta property="og:url" content={`${SITE_URL}${PATH}`} />
         <meta property="og:title" content={TITLE} />
         <meta property="og:description" content={DESCRIPTION} />
-        <meta property="og:image" content={`${SITE_URL}/og-image.jpg`} />
+        <meta property="og:image" content={cardOf(PATH).image} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={OG_ALT} />
+        <meta property="og:image:alt" content={cardOf(PATH).alt} />
         <meta property="og:locale" content="en_US" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={TITLE} />
         <meta name="twitter:description" content={DESCRIPTION} />
-        <meta name="twitter:image" content={`${SITE_URL}/og-image.jpg`} />
-        <meta name="twitter:image:alt" content={OG_ALT} />
+        <meta name="twitter:image" content={cardOf(PATH).image} />
+        <meta name="twitter:image:alt" content={cardOf(PATH).alt} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}

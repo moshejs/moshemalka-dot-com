@@ -2,7 +2,7 @@ import Head from "next/head";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { GetStaticProps } from "next";
-import { Leave, SiteFoot } from "@/components/site/Page";
+import { cardOf, Leave, SiteFoot } from "@/components/site/Page";
 import { LiveProvidersContext, NowSlot, type LiveProviders } from "@/components/NowSlot";
 
 // The Oura bands; client-only, since they poll. Until each
@@ -25,7 +25,6 @@ const SITE_URL = "https://moshemalka.com";
 const NOW_TITLE = "Now: Moshe Malka's Year in Numbers, Week by Week";
 const NOW_DESCRIPTION =
   "The last 52 weeks of Moshe Malka's steps, sleep and readiness from his Oura ring, as weekly averages: the latest week against the year, and the patterns in it.";
-const OG_ALT = "Moshe Malka: a living room in the evening, with a chessboard, a wall of books and a city past the balcony";
 
 /**
  * The @ids match the homepage's graph so both pages describe one Person; the
@@ -99,16 +98,16 @@ export default function NowPage({ live, year }: Props) {
         <meta property="og:url" content={`${SITE_URL}/now`} />
         <meta property="og:title" content={NOW_TITLE} />
         <meta property="og:description" content={NOW_DESCRIPTION} />
-        <meta property="og:image" content={`${SITE_URL}/og-image.jpg`} />
+        <meta property="og:image" content={cardOf("/now").image} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={OG_ALT} />
+        <meta property="og:image:alt" content={cardOf("/now").alt} />
         <meta property="og:locale" content="en_US" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={NOW_TITLE} />
         <meta name="twitter:description" content={NOW_DESCRIPTION} />
-        <meta name="twitter:image" content={`${SITE_URL}/og-image.jpg`} />
-        <meta name="twitter:image:alt" content={OG_ALT} />
+        <meta name="twitter:image" content={cardOf("/now").image} />
+        <meta name="twitter:image:alt" content={cardOf("/now").alt} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}

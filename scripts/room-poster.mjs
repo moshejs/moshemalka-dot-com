@@ -1,6 +1,6 @@
 // Captures public/house/*.webp, the stills that stand in for the 3D house
 // before it loads and where WebGL is unavailable: each room wide and tall, and
-// each thing a page is seen from.
+// each thing a page is seen from. Also writes the share cards.
 // Usage: start the server, then `node scripts/room-poster.mjs [url]`.
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -48,5 +48,35 @@ for (const [path, file] of [["/", "og-image"], ["/study", "og-library"]]) {
   await card.waitForTimeout(2500);
   const og = await sharp(await card.screenshot()).resize(1200, 630).jpeg({ quality: 84, mozjpeg: true }).toFile(`public/${file}.jpg`);
   console.log(`public/${file}.jpg ${(og.size / 1024).toFixed(1)} KB`);
+}
+// Every other page: its thing on the left, its title and first line on the right.
+mkdirSync("public/og", { recursive: true });
+for (const [thing, path] of Object.entries(THINGS).filter(([, p]) => !p.includes("#"))) {
+  const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
+  await card.goto(new URL(`${path}?poster`, base).href, { waitUntil: "load" });
+  await card.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
+  await card.addStyleTag({
+    content: `.c-rooms, .c-page > :not(.c-nowpage__head) { display: none !important }
+      .c-page { display: flex !important; align-items: center; min-height: 100vh !important; padding-block: 0 !important }
+      .c-nowpage__head { margin: 0 !important; padding: 0 !important; border: 0 !important }
+      .c-nowpage__h1 { font-size: 76px !important }
+      .c-nowpage__lede { font-size: 25px !important; line-height: 1.45 !important }
+      .c-nowpage__head > :not(h1, .c-nowpage__lede) { display: none !important }
+      ::-webkit-scrollbar { display: none }`,
+  });
+  await card.evaluate(async (src) => {
+    const lede = document.querySelector(".c-nowpage__lede");
+    // A card can't be clicked: where the line goes on to a link or the small print, its first sentence does.
+    if (lede.querySelector("a") || lede.textContent.length > 140) lede.textContent = lede.textContent.match(/^.*?\.(?=\s)/)[0];
+    const still = new Image();
+    still.src = src;
+    await still.decode();
+    const { left } = document.querySelector(".c-page").getBoundingClientRect();
+    still.style.cssText = `position:fixed;inset:0 auto auto 0;width:${left}px;height:100vh;object-fit:cover;z-index:99`;
+    document.body.append(still);
+  }, `/house/${thing}.webp`);
+  const og = await sharp(await card.screenshot()).resize(1200, 630).jpeg({ quality: 84, mozjpeg: true }).toFile(`public/og${path}.jpg`);
+  console.log(`public/og${path}.jpg ${(og.size / 1024).toFixed(1)} KB`);
+  await card.close();
 }
 await browser.close();
