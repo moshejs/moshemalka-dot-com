@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import Head from "next/head";
 import Link from "next/link";
 import Router, { useRouter } from "next/router";
 import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId } from "@/lib/house";
@@ -161,6 +162,11 @@ export function House({ spotify }: { spotify: boolean }) {
   const here = ROOMS.find((r) => r.id === room)!;
   return (
     <div className="c-house" data-page={page || undefined}>
+      {/* The still is the largest thing on every page, so it is asked for before the fonts and scripts. */}
+      <Head>
+        {page ? null : <link key="still-tall" rel="preload" as="image" href={`/house/${view}-tall.webp`} media="(max-aspect-ratio: 1/1)" fetchPriority="high" />}
+        <link key="still" rel="preload" as="image" href={`/house/${view}.webp`} media={page ? undefined : "not all and (max-aspect-ratio: 1/1)"} fetchPriority="high" />
+      </Head>
       <div className="c-house__stage" ref={stage}>
         <picture key={view}>
           {page ? null : <source media="(max-aspect-ratio: 1/1)" srcSet={`/house/${view}-tall.webp`} width="1100" height="1100" />}
