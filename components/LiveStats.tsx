@@ -897,7 +897,10 @@ function OuraTable({ weeks }: { weeks: OuraWeek[] }) {
 
 /** Top of /now: a sentence on the state of things, what's playing, and
     the latest published week against the year. */
-export function NowStrip() {
+/** The live band, in two halves: /music shows what is playing, /now the latest
+    week. Both read the same snapshot. */
+export function NowStrip({ show }: { show: "music" | "week" }) {
+  const music = show === "music";
   const { snap, failed } = useNowState();
   const providers = useContext(LiveProvidersContext);
   const [now, setNow] = useState(() => Date.now());
@@ -905,13 +908,13 @@ export function NowStrip() {
   // Fetch most-played alongside the first poll rather than after it.
   const warmed = useRef(false);
   useEffect(() => {
-    if (warmed.current || !(providers.spotify || demoParam())) return;
+    if (!music || warmed.current || !(providers.spotify || demoParam())) return;
     warmed.current = true;
     loadTop("short_term");
-  }, [providers.spotify]);
+  }, [music, providers.spotify]);
 
   // Advance the song's progress between polls, and keep "x minutes ago" true.
-  const kind = snap?.spotify?.kind;
+  const kind = music ? snap?.spotify?.kind : undefined;
   useEffect(() => {
     if (!kind) return;
     const id = window.setInterval(() => setNow(Date.now()), kind === "playing" ? 1000 : 30_000);
@@ -919,14 +922,14 @@ export function NowStrip() {
   }, [kind]);
 
   if (!snap) {
-    if (!failed) return <NowSlot band="live" />;
+    if (!failed) return <NowSlot band={show} />;
     return (
       <div className="c-now c-now--live" role="group" aria-labelledby="now-h">
         <p className="c-now__head">
           <span id="now-h">Right now</span>
         </p>
         <div className="c-panel c-now__error" role="status">
-          <p>Spotify and Oura aren’t answering at the moment, so there’s nothing live to show. It’ll try again shortly.</p>
+          <p>{music ? "Spotify isn’t" : "Oura isn’t"} answering at the moment, so there’s nothing live to show. It’ll try again shortly.</p>
           <button type="button" className="c-retry" onClick={() => poller?.poll()}>
             Try again now
           </button>
@@ -935,23 +938,24 @@ export function NowStrip() {
     );
   }
   // Nothing connected (or every provider came back empty): render nothing.
-  if (!snap.spotify && !snap.oura) return null;
-  const { spotify, oura } = snap;
+  const spotify = music ? snap.spotify : null;
+  const oura = music ? null : snap.oura;
+  if (!spotify && !oura) return null;
   const clockNow = Math.max(now, snap.generatedAt);
   const hasWeek = !!oura && latestWeekIndex(oura.weeks) >= 0;
 
   return (
     <div className="c-now c-now--live" role="group" aria-labelledby="now-h">
       <p className="c-now__head">
-        <span id="now-h">Right now</span>
+        <span id="now-h">{music ? "Right now" : "The latest week"}</span>
         <span className="c-now__source">
-          {[spotify && "Live from Spotify", oura && "Oura weekly averages, a week behind"].filter(Boolean).join(" · ")}
+          {music ? "Live from Spotify" : "Oura weekly averages, a week behind"}
         </span>
       </p>
       <Story spotify={spotify} oura={oura} now={clockNow} />
       <ul className="c-now__grid">
-        {spotify ? <Listening s={spotify} fetchedAt={snap.generatedAt} now={clockNow} solo={!hasWeek} /> : null}
-        {oura && hasWeek ? <WeekCard oura={oura} solo={!spotify} /> : null}
+        {spotify ? <Listening s={spotify} fetchedAt={snap.generatedAt} now={clockNow} solo /> : null}
+        {oura && hasWeek ? <WeekCard oura={oura} solo /> : null}
       </ul>
     </div>
   );

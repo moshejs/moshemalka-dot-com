@@ -3,10 +3,13 @@ import type { GetStaticProps } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import type { Book, Library } from "@/lib/library/types";
-import type { BookData } from "@/components/study/Book";
-import BookDetail from "@/components/study/BookDetail";
-import StudyCanvas from "@/components/study/StudyCanvas";
+import BookCard from "@/components/home/BookCard";
+import type { Volume } from "@/components/home/hand";
+import { liveHouse, onLiveHouse } from "@/components/home/live";
+import shelf from "@/data/shelf.json";
 import { colorFromString } from "@/lib/colorFromString";
+import { poseOf } from "@/lib/house";
+import { bookAt } from "@/lib/shelf";
 import { garamond, studyFontVars } from "@/lib/studyFonts";
 
 type Props = { library: Library; source: "library" | "demo" };
@@ -17,137 +20,183 @@ export const getStaticProps: GetStaticProps<Props> = async () => {
   return { props: loadLibrary() };
 };
 
-export default function StudyPage({ library, source }: Props) {
+/** The screen the card takes: the right on a desk, the bottom half of a phone. */
+const cardCover = () =>
+  window.innerWidth < 900 ? { right: 0, bottom: window.innerHeight * 0.5 } : { right: 580, bottom: 0 };
+
+/**
+ * The library is the bookcase in the living room. This page stands you in
+ * front of it: point at a spine to read it, click to take the book down. The
+ * house moves the book; which one you are pointing at is worked out here, so
+ * it also answers over the still picture, before any 3D has loaded.
+ */
+export default function LibraryPage({ library, source }: Props) {
   const [pulledId, setPulledId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const tagRef = useRef<HTMLDivElement>(null);
 
-  // Named shelves first, in declared order, then the unshelved stacks.
-  const shelves = useMemo(() => {
-    const known = new Set(library.shelves.map((s) => s.id));
-    return [
-      ...library.shelves.map((s) => ({ id: s.id, label: s.label, books: library.books.filter((b) => b.shelf === s.id) })),
-      { id: "stacks", label: "Stacks", books: library.books.filter((b) => !b.shelf || !known.has(b.shelf)) },
-    ].filter((g) => g.books.length);
-  }, [library]);
-
-  const roomShelves = useMemo(
-    () => shelves.map((s) => ({ ...s, books: s.books.map(toBookData) })),
-    [shelves]
-  );
-  const shelfOrder = useMemo(() => shelves.flatMap((s) => s.books), [shelves]);
   const byId = useMemo(() => new Map(library.books.map((b) => [b.id, b])), [library]);
+  const volumes = useMemo(() => {
+    const map = new Map<string, Volume>();
+    for (const at of shelf) {
+      const b = byId.get(at.id);
+      if (b) map.set(b.id, { ...at, ...lettering(b) });
+    }
+    return map;
+  }, [byId]);
+  const shelves = useMemo(
+    () => library.shelves.map((s) => ({ ...s, books: library.books.filter((b) => b.shelf === s.id) })),
+    [library],
+  );
 
-  const pulled = pulledId ? byId.get(pulledId) ?? null : null;
-  // No spine tags while a book is in hand — attention stays on it.
-  const hovered = hoverId && !pulledId ? byId.get(hoverId) ?? null : null;
+  const pulled = pulledId ? (byId.get(pulledId) ?? null) : null;
+  // No tag while a book is in hand: attention stays on it.
+  const hovered = !pulled && hoverId ? byId.get(hoverId) : undefined;
 
+  // The shelf runs in the order the library is filed.
   const step = useCallback(
-    (delta: -1 | 1) => {
-      if (!pulledId) return;
-      const i = shelfOrder.findIndex((b) => b.id === pulledId);
-      const next = shelfOrder[(i + delta + shelfOrder.length) % shelfOrder.length];
-      if (next) setPulledId(next.id);
-    },
-    [pulledId, shelfOrder]
+    (delta: -1 | 1) =>
+      setPulledId((id) => {
+        const i = shelf.findIndex((b) => b.id === id);
+        return i < 0 ? id : shelf[(i + delta + shelf.length) % shelf.length].id;
+      }),
+    [],
   );
   const close = useCallback(() => setPulledId(null), []);
+  const any = () => setPulledId(shelf[Math.floor(Math.random() * shelf.length)].id);
 
-  // The spine tag follows the pointer without re-rendering React.
+  // Tell the house, now or once it has loaded.
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (tagRef.current) tagRef.current.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 18}px)`;
+    const tell = () => {
+      const house = liveHouse();
+      if (!house) return;
+      house.shelve(shelf, garamond.style.fontFamily);
+      house.take(pulledId ? (volumes.get(pulledId) ?? null) : null, pulledId ? cardCover() : { right: 0, bottom: 0 });
     };
-    window.addEventListener("pointermove", move);
-    return () => window.removeEventListener("pointermove", move);
+    tell();
+    const off = onLiveHouse(tell);
+    window.addEventListener("resize", tell);
+    return () => {
+      off();
+      window.removeEventListener("resize", tell);
+    };
+  }, [pulledId, volumes]);
+  useEffect(() => {
+    liveHouse()?.point(!pulledId && hoverId ? (volumes.get(hoverId) ?? null) : null);
+  }, [hoverId, pulledId, volumes]);
+  useEffect(
+    () => () => {
+      liveHouse()?.point(null);
+      liveHouse()?.take(null, { right: 0, bottom: 0 });
+    },
+    [],
+  );
+
+  // The house is outside this page, so listen to it directly.
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>(".c-house");
+    if (!el) return;
+    let down: { x: number; y: number } | null = null;
+    const under = (e: PointerEvent) => {
+      if ((e.target as Element).closest("a, button") || document.documentElement.dataset.walking) return null;
+      const w = window.innerWidth;
+      const h = el.querySelector(".c-house__stage")!.clientHeight;
+      const pose = liveHouse()?.pose() ?? poseOf("library", w < h ? "tall" : "wide");
+      return bookAt(shelf, pose, (e.clientX - w / 2) / h, (e.clientY - h / 2) / h, e.pointerType === "mouse" ? 0 : 0.014);
+    };
+    const onDown = (e: PointerEvent) => (down = e.button ? null : { x: e.clientX, y: e.clientY });
+    const onUp = (e: PointerEvent) => {
+      const from = down;
+      down = null;
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return; // that was a look around
+      setHoverId(null);
+      // with a book in hand, a click anywhere puts it back
+      setPulledId((id) => (id ? null : (under(e)?.id ?? null)));
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      if (tagRef.current) tagRef.current.style.transform = `translate(${Math.min(e.clientX + 16, window.innerWidth - 300)}px, ${e.clientY + 18}px)`;
+      const b = e.buttons ? null : under(e);
+      el.style.cursor = b ? "pointer" : "";
+      setHoverId(b?.id ?? null);
+    };
+    const onLeave = () => setHoverId(null);
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointermove", onMove, { passive: true });
+    el.addEventListener("pointerleave", onLeave);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+      el.style.cursor = "";
+    };
   }, []);
 
   return (
     <>
       <Head>
-        <title>{STUDY_TITLE}</title>
-        <meta name="description" content={STUDY_DESCRIPTION} />
+        <title>{LIBRARY_TITLE}</title>
+        <meta name="description" content={LIBRARY_DESCRIPTION} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
         <link rel="canonical" href={`${SITE_URL}/study`} />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Moshe Malka" />
         <meta property="og:url" content={`${SITE_URL}/study`} />
-        <meta property="og:title" content={STUDY_TITLE} />
-        <meta property="og:description" content={STUDY_DESCRIPTION} />
-        <meta property="og:image" content={STUDY_OG} />
+        <meta property="og:title" content={LIBRARY_TITLE} />
+        <meta property="og:description" content={LIBRARY_DESCRIPTION} />
+        <meta property="og:image" content={LIBRARY_OG} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={STUDY_OG_ALT} />
+        <meta property="og:image:alt" content={LIBRARY_OG_ALT} />
         <meta property="og:locale" content="en_US" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={STUDY_TITLE} />
-        <meta name="twitter:description" content={STUDY_DESCRIPTION} />
-        <meta name="twitter:image" content={STUDY_OG} />
-        <meta name="twitter:image:alt" content={STUDY_OG_ALT} />
+        <meta name="twitter:title" content={LIBRARY_TITLE} />
+        <meta name="twitter:description" content={LIBRARY_DESCRIPTION} />
+        <meta name="twitter:image" content={LIBRARY_OG} />
+        <meta name="twitter:image:alt" content={LIBRARY_OG_ALT} />
         {source === "library" && (
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(studyStructuredData(library)) }}
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(libraryStructuredData(library)) }}
           />
         )}
       </Head>
-      <main className={`study ${studyFontVars} relative h-dvh w-screen overflow-hidden`}>
-        <div className="absolute inset-0">
-          <StudyCanvas
-            shelves={roomShelves}
-            pulledId={pulledId}
-            onBookClick={setPulledId}
-            onBackgroundClick={close}
-            onBookHover={setHoverId}
-            fontFamily={garamond.style.fontFamily}
-          />
-        </div>
-
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-baseline justify-between px-5 pt-4 md:px-8 md:pt-6">
-          <Link
-            href="/"
-            className="pointer-events-auto group inline-flex items-center gap-2 text-[0.95rem] text-[#e8d9b8]/75 transition-colors hover:text-[#f6ead0]"
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="transition-transform group-hover:-translate-x-0.5">
-              <path d="M8.5 3L4.5 7l4 4" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Home
-          </Link>
-          <h1 className="text-center">
-            <span className="block font-garamond text-[1.6rem] md:text-[1.9rem] italic leading-none text-[#f1e3c4] [text-shadow:0_2px_14px_rgba(0,0,0,0.8)]">
-              The Study
-            </span>
-          </h1>
-          <p className="text-[0.95rem] tabular-nums text-[#e8d9b8]/60">
-            {library.books.length} volumes
+      <main className={`study ${studyFontVars} c-library`}>
+        <div className={`c-home__words ${pulled ? "c-library__words--away" : ""}`}>
+          <h1 className="c-name">Library</h1>
+          <p className="c-home__line">
+            {source === "demo"
+              ? "A sample shelf. The real library isn’t published yet."
+              : `${library.books.length} books, shelved by subject. Take one down.`}
           </p>
-        </header>
-
-        <div
-          ref={tagRef}
-          aria-hidden
-          className={`study-tag pointer-events-none fixed left-0 top-0 z-40 max-w-[18rem] rounded-[3px] px-3 py-1.5 transition-opacity duration-150 ${
-            hovered ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          {hovered && (
-            <>
-              <span className="block font-garamond text-[0.98rem] leading-snug">{hovered.title}</span>
-              {hovered.authors[0] && (
-                <span className="block font-garamond italic text-[0.85rem] text-[#c9a36a]">{hovered.authors[0]}</span>
-              )}
-            </>
-          )}
+          <p className="c-home__hint">Drag to see the rest of the shelf.</p>
+          <p className="c-library__ways">
+            <button type="button" onClick={any}>
+              Pick one for me
+            </button>
+            <Link href="/books">See them as a list</Link>
+          </p>
         </div>
 
-        <BookDetail book={pulled} onClose={close} onStep={step} />
+        <div ref={tagRef} aria-hidden className={`study-tag ${hovered ? "study-tag--on" : ""}`}>
+          {hovered ? (
+            <>
+              <span className="study-tag__title">{hovered.title}</span>
+              {hovered.authors[0] ? <span className="study-tag__by">{hovered.authors[0]}</span> : null}
+            </>
+          ) : null}
+        </div>
 
-        {/* The room is a WebGL canvas that assistive tech can't read, so the
-            catalog is mirrored here as plain lists. Server-rendered. */}
+        <BookCard book={pulled} onClose={close} onStep={step} />
+
+        {/* The shelf is drawn on a canvas, which assistive tech can't read, so
+            the catalogue is here too as plain lists, rendered on the server. */}
         {source === "library" && (
-          <section className="sr-only" aria-label="Catalog">
-            <h2>Catalog of Moshe Malka&rsquo;s library</h2>
+          <section className="sr-only" aria-label="Catalogue">
+            <h2>Every book on the shelf</h2>
             {shelves.map((s) => (
               <div key={s.id}>
                 <h3>{s.label}</h3>
@@ -163,40 +212,25 @@ export default function StudyPage({ library, source }: Props) {
             ))}
           </section>
         )}
-
-        <footer
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-1 px-4 pb-4 text-center transition-opacity duration-500 ${
-            pulled ? "opacity-0" : "opacity-100"
-          }`}
-        >
-          {source === "demo" && (
-            <p className="font-garamond italic text-[0.95rem] text-[#c9a36a]/85">
-              A sample shelf — the real library isn’t published yet.
-            </p>
-          )}
-          <p className="font-garamond text-[0.9rem] text-[#e8d9b8]/50">
-            Drag to look around · take down any book · <span className="hidden md:inline">← → to browse · </span>esc to put it back
-          </p>
-        </footer>
       </main>
     </>
   );
 }
 
 const SITE_URL = "https://moshemalka.com";
-const STUDY_TITLE = "The Study: Moshe Malka's Library, Shelved by Subject";
-// The room itself, captured by scripts/page-og.mjs.
-const STUDY_OG = `${SITE_URL}/og-study.jpg`;
-const STUDY_OG_ALT =
-  "The Study: a lamplit room with a wall of bookshelves, a red armchair on a patterned rug and a framed sunset.";
-const STUDY_DESCRIPTION =
-  "Moshe Malka's library — the books he's read, from Knuth and Kahneman to Kabbalah, shelved by subject in a lamplit 3D study you can walk through.";
+const LIBRARY_TITLE = "Library: The Books on Moshe Malka's Shelf";
+// The shelf itself, captured by scripts/room-poster.mjs.
+const LIBRARY_OG = `${SITE_URL}/og-library.jpg`;
+const LIBRARY_OG_ALT =
+  "A walnut bookcase filled with Moshe Malka's books, their titles lettered on the spines.";
+const LIBRARY_DESCRIPTION =
+  "The bookcase in Moshe Malka's living room, in 3D: the books he's read, from Knuth to Kahneman, to take down and look at.";
 
 /**
  * The @ids match the homepage's graph so both pages describe one Person; the
  * Person and WebSite nodes are repeated here because each page is read alone.
  */
-function studyStructuredData(library: Library) {
+function libraryStructuredData(library: Library) {
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -218,15 +252,15 @@ function studyStructuredData(library: Library) {
         "@id": `${SITE_URL}/study#breadcrumb`,
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
-          { "@type": "ListItem", position: 2, name: "The Study", item: `${SITE_URL}/study` },
+          { "@type": "ListItem", position: 2, name: "Library", item: `${SITE_URL}/study` },
         ],
       },
       {
         "@type": "CollectionPage",
         "@id": `${SITE_URL}/study#webpage`,
         url: `${SITE_URL}/study`,
-        name: STUDY_TITLE,
-        description: STUDY_DESCRIPTION,
+        name: LIBRARY_TITLE,
+        description: LIBRARY_DESCRIPTION,
         isPartOf: { "@id": `${SITE_URL}/#website` },
         breadcrumb: { "@id": `${SITE_URL}/study#breadcrumb` },
         about: { "@id": `${SITE_URL}/#person` },
@@ -254,43 +288,21 @@ function studyStructuredData(library: Library) {
   };
 }
 
-// Deterministic per-book variance so the shelf isn't a row of clones.
 function hash(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return h;
 }
 
-/**
- * White spines are real (lots of modern non-fiction), but pure white glares in
- * lamplight. Pull near-whites toward warm paper stock so they read as aged
- * cream; every other color passes through untouched.
- */
-function aged(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  if (lum < 0.78) return hex;
-  const t = Math.min(1, (lum - 0.78) / 0.22) * 0.55; // up to 55% toward paper
-  const mix = (c: number, p: number) => Math.round(c + (p - c) * t);
-  const out = (mix(r, 0xd9) << 16) | (mix(g, 0xc9) << 8) | mix(b, 0xa6);
-  return `#${out.toString(16).padStart(6, "0")}`;
-}
-
-function toBookData(b: Book): BookData {
+/** What the shelf's lettering needs; the same choices as scripts/house/spines.mjs. */
+function lettering(b: Book) {
   const h = hash(b.id);
   const pages = b.pageCount ?? 260 + (h % 200);
   return {
-    id: b.id,
     title: b.title,
-    authors: b.authors,
+    author: b.authors[0] ?? "",
+    color: b.spineColor ?? colorFromString(b.title),
+    hard: pages > 420 || h % 3 === 0,
     coverUrl: b.coverUrl,
-    spineColor: aged(b.spineColor ?? colorFromString(b.title + (b.authors[0] ?? ""))),
-    // Thick tomes and older classics read as hardcovers; the rest mostly paperback.
-    binding: pages > 420 || h % 3 === 0 ? "hard" : "paper",
-    // Spine width tracks page count, kept wide enough to letter legibly.
-    thickness: Math.min(0.16, Math.max(0.06, 0.045 + pages * 0.000135)),
-    height: 0.5 + (h % 11) * 0.012,
-    depth: 0.36 + ((h >> 5) % 7) * 0.012,
   };
 }

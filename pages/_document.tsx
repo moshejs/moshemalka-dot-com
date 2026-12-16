@@ -36,7 +36,7 @@ export default function Document(props: DocumentProps) {
     <Html lang="en" dir="ltr">
     <Head>
       {csp ? <meta httpEquiv="Content-Security-Policy" content={csp} /> : null}
-      <meta name="theme-color" content="#070b14" />
+      <meta name="theme-color" content="#1d120c" />
       <link rel="icon" href="/favicon.ico" sizes="32x32" />
       <link rel="icon" href="/icon.svg" type="image/svg+xml" />
       <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
