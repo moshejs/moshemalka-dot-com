@@ -4,6 +4,7 @@ import Link from "next/link";
 import Router, { useRouter } from "next/router";
 import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId } from "@/lib/house";
 import { loadSnapshot } from "@/components/snapshot";
+import { GITHUB, LINKEDIN, NPM_PROFILE, STACK_OVERFLOW, STUDIO, STUDIO_NAME } from "@/components/site/parts";
 import { canWebGL } from "@/lib/webgl";
 import { setLiveHouse } from "./live";
 import type { Cover, House as Live } from "./mount";
@@ -201,6 +202,21 @@ export function House({ spotify }: { spotify: boolean }) {
             <p className="c-home__line">{here.line}</p>
             <p className="c-home__hint">Drag to look around.</p>
           </div>
+          {room === "living" ? (
+            // Who this is, in words a visitor and a crawler can both read: the
+            // structured data in pages/index.tsx says the same thing, and markup
+            // should describe what the page shows. It sits under the room
+            // switcher, clear of the labels in the room, so it stays short:
+            // three lines at 360px wide.
+            <p className="c-home__bio">
+              New York City software engineer since 2008, founder of{" "}
+              <a href={STUDIO} rel="me noopener">{STUDIO_NAME}</a>. Also on{" "}
+              <a href={LINKEDIN} rel="me noopener">LinkedIn</a>,{" "}
+              <a href={GITHUB} rel="me noopener">GitHub</a>,{" "}
+              <a href={NPM_PROFILE} rel="me noopener">npm</a> and{" "}
+              <a href={STACK_OVERFLOW} rel="me noopener">Stack Overflow</a>.
+            </p>
+          ) : null}
           <nav className="c-home__spots" aria-label="Things in the house">
             {PLACED.map((s) => (
               <Link
