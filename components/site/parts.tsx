@@ -4,6 +4,8 @@ export const SITE_URL = "https://moshemalka.com";
 export const EMAIL = "hello@moshemalka.com";
 export const LINKEDIN = "https://www.linkedin.com/in/moshenyc/";
 export const GITHUB = "https://github.com/moshejs";
+export const NPM_PROFILE = "https://www.npmjs.com/~moshejs";
+export const STACK_OVERFLOW = "https://stackoverflow.com/users/7381252/moshe";
 export const STUDIO = "https://www.quentin.software/";
 export const SHEVIRAH = "https://kelipot.quentin.software/";
 // "The Name Moshe", a standalone page on its own subdomain (public/name/).

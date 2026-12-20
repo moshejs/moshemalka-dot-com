@@ -1673,6 +1673,27 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 @container (max-height: 680px) { .c-home__face { display: none; } }
 .c-home__words .c-name { margin: 0; color: #fffaf1; }
 .c-home__line { margin: 8px 0 0; font-size: clamp(1.0625rem, 1.5vw, 1.25rem); color: #f7e9d4; }
+/* Who this is, as a label under the room switcher (see House.tsx). */
+.c-home__bio {
+  position: absolute;
+  z-index: 2;
+  top: 64px;
+  left: clamp(20px, 4vw, 64px);
+  max-width: min(34em, calc(100% - 40px));
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(33, 20, 13, 0.78);
+  color: #fffaf1;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.c-home__bio a { color: inherit; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }
+.c-home__bio a:hover,
+.c-home__bio a:focus-visible { color: #fff; }
+/* A phone on its side: the TV's label sits where the second half of the line would. */
+@container (max-height: 480px) { .c-home__bio { max-width: min(26em, calc(100% - 40px)); } }
 .c-home__hint { display: none; margin: 4px 0 0; font-size: 0.9375rem; color: #e3cdb0; }
 .c-home__spots { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .c-spot {
@@ -1766,13 +1787,15 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 /* While you walk, the page and the labels wait. */
 .c-page,
 .c-home__words,
+.c-home__bio,
 .c-home__spots { transition: opacity 320ms var(--ease-out), translate 420ms var(--ease-out); }
-[data-walking="true"] :is(.c-page, .c-home__words, .c-home__spots) { opacity: 0; pointer-events: none; transition-duration: 0s; }
+[data-walking="true"] :is(.c-page, .c-home__words, .c-home__bio, .c-home__spots) { opacity: 0; pointer-events: none; transition-duration: 0s; }
 [data-walking="true"] .c-page { translate: 0 18px; }
 [data-walking="true"] .c-spot { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .c-page,
   .c-home__words,
+  .c-home__bio,
   .c-home__spots,
   .c-spot,
   .c-house__stage canvas { transition: none; }
