@@ -197,6 +197,20 @@ export function House({ spotify }: { spotify: boolean }) {
       {page || library ? null : (
         <main className="c-home" id="top">
           <div className="c-home__words">
+            {/* His face, in the page itself and not only on the wall of the 3D
+                room, so a visitor and a search engine both see whose home this
+                is. The same photograph as the Person image in pages/index.tsx. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="c-home__face"
+              src="/house/portrait-440.webp"
+              srcSet="/house/portrait-96.webp 96w, /house/portrait-192.webp 192w, /house/portrait-440.webp 440w"
+              sizes="(max-width: 600px) 48px, 64px"
+              alt="Portrait of Moshe Malka"
+              width="440"
+              height="440"
+              decoding="async"
+            />
             <h1 className="c-name">Moshe Malka</h1>
             <p className="c-home__line">{here.line}</p>
             <p className="c-home__hint">Drag to look around.</p>
