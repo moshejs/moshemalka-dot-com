@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import Script from 'next/script'
+import { isAnalyticsHost } from '../lib/analyticsHost'
 
 // Google Analytics 4 with Consent Mode v2 (no banner), rendered once from
 // pages/_app.tsx so every page is tracked. EEA/UK/CH visitors default to
@@ -15,6 +16,12 @@ import Script from 'next/script'
 // "page changes based on browser history events" on, so gtag.js sends one
 // page_view per pushState navigation itself. Sending another from
 // routeChangeComplete here would double-count them.
+//
+// Production only: nothing is queued and gtag.js is never requested unless the
+// page is served from the canonical host (lib/analyticsHost.ts), so CI runs on
+// localhost, local dev and preview deploys stay out of the GA4 property. The
+// hostname is only known in the browser, so it is read as an external store:
+// false on the server and during hydration, the real answer right after.
 const GA_ID = 'G-L1ETKYXNV4'
 
 const CONSENT_REGIONS = [
@@ -52,7 +59,15 @@ function queueGtag() {
   gtag('config', GA_ID)
 }
 
+const subscribe = () => () => {}
+const onAnalyticsHost = () => isAnalyticsHost(window.location.hostname)
+const notOnServer = () => false
+
 export function GoogleAnalytics() {
-  useEffect(queueGtag, [])
+  const enabled = useSyncExternalStore(subscribe, onAnalyticsHost, notOnServer)
+  useEffect(() => {
+    if (enabled) queueGtag()
+  }, [enabled])
+  if (!enabled) return null
   return <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="lazyOnload" />
 }
