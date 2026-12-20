@@ -1658,6 +1658,19 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   bottom: clamp(28px, 5vh, 56px);
   pointer-events: none;
 }
+/* His portrait, above the name (see House.tsx). */
+.c-home__face {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 0 12px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(255, 250, 241, 0.85), 0 6px 18px rgba(20, 10, 4, 0.55);
+}
+@media (max-width: 600px) { .c-home__face { width: 48px; height: 48px; margin-bottom: 10px; } }
+/* A short screen has no room above the name: there it would sit on the chessboard. */
+@container (max-height: 680px) { .c-home__face { display: none; } }
 .c-home__words .c-name { margin: 0; color: #fffaf1; }
 .c-home__line { margin: 8px 0 0; font-size: clamp(1.0625rem, 1.5vw, 1.25rem); color: #f7e9d4; }
 .c-home__hint { display: none; margin: 4px 0 0; font-size: 0.9375rem; color: #e3cdb0; }
