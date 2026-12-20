@@ -10,9 +10,9 @@ import { SHEVIRAH, SITE_URL, STUDIO_NAME } from "@/components/site/parts";
 
 // ── SEO ───────────────────────────────────────────────────────────────────
 const SEO = {
-  title: "Moshe Malka — Founder & principal engineer, Quentin.Code",
+  title: "Moshe Malka: NYC Software Engineer, Founder of Quentin.Code",
   description:
-    "Moshe Malka is founder & principal engineer at Quentin.Code. A New York City engineer writing software since 2008, leading teams and shipping with AI.",
+    "Moshe Malka is a New York City software engineer, writing software since 2008, and founder of Quentin.Code. Walk through his work, books, music and travels.",
   ogImage: `${SITE_URL}/og-image.jpg`,
   imageAlt: "Moshe Malka: a living room in the evening, with a chessboard, a wall of books and a city past the balcony",
 };
@@ -38,7 +38,15 @@ const STRUCTURED_DATA = {
       "@id": `${SITE_URL}/#person`,
       name: "Moshe Malka",
       url: `${SITE_URL}/`,
-      image: `${SITE_URL}/moshe.jpg`,
+      image: {
+        "@type": "ImageObject",
+        "@id": `${SITE_URL}/#portrait`,
+        url: `${SITE_URL}/moshe.jpg`,
+        contentUrl: `${SITE_URL}/moshe.jpg`,
+        width: 600,
+        height: 797,
+        caption: "Moshe Malka",
+      },
       jobTitle: "Founder & principal engineer",
       description: PERSON_DESCRIPTION,
       disambiguatingDescription: PERSON_DESCRIPTION,
@@ -87,6 +95,9 @@ const STRUCTURED_DATA = {
       "@id": `${SITE_URL}/#website`,
       url: `${SITE_URL}/`,
       name: "Moshe Malka",
+      // Google prints a site name above each result. It has kept the bare
+      // domain so far; these are the fallbacks it may pick from, in order.
+      alternateName: ["Moshe Malka, Software Engineer", "moshemalka.com"],
       inLanguage: "en",
       publisher: { "@id": `${SITE_URL}/#person` },
       about: { "@id": `${SITE_URL}/#person` },

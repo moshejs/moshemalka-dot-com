@@ -8,7 +8,7 @@ This is the official personal site of Moshe Malka, the New York City software en
 
 ## Profile
 
-- [Home: Moshe Malka, Founder & principal engineer at Quentin.Code](https://moshemalka.com/): his home in 3D, where the things in each room open the other pages
+- [Home: Moshe Malka, NYC software engineer and founder of Quentin.Code](https://moshemalka.com/): his home in 3D, where the things in each room open the other pages
 - [Work](https://moshemalka.com/work): career history and open-source packages
 - [Projects](https://moshemalka.com/projects): every project of Moshe Malka's with a public address (products, client builds, npm packages with monthly download counts, and experiments), each with its current status
 - [Music](https://moshemalka.com/music): what Moshe Malka is listening to, live from Spotify, and what he plays most
