@@ -1,5 +1,6 @@
 import { Icon, STUDIO_NAME } from "@/components/site/parts";
 import { ROLES } from "@/lib/portfolio";
+import { trackStudioClick } from "@/lib/studioClick";
 
 const STUDIO_WORK = "https://www.quentin.software/work";
 // The studio's own contact form: the one place a project starts.
@@ -28,7 +29,13 @@ export function Studio() {
             Founders and CTOs can hire me for consulting or a build through the studio. To start,
             tell me what you&rsquo;re building on the studio&rsquo;s contact form.
           </p>
-          <a className="c-btn c-btn--primary" href={STUDIO_CONTACT} target="_blank" rel="noopener noreferrer">
+          <a
+            className="c-btn c-btn--primary"
+            href={STUDIO_CONTACT}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackStudioClick("work_start_project")}
+          >
             Start a project {Icon.arrow}
           </a>
         </div>
