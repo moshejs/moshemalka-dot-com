@@ -4,6 +4,7 @@ import Link from "next/link";
 import Router, { useRouter } from "next/router";
 import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId } from "@/lib/house";
 import { loadSnapshot } from "@/components/snapshot";
+import { trackStudioClick } from "@/lib/studioClick";
 import { GITHUB, LINKEDIN, NPM_PROFILE, STACK_OVERFLOW, STUDIO, STUDIO_NAME } from "@/components/site/parts";
 import { canWebGL } from "@/lib/webgl";
 import { setLiveHouse } from "./live";
@@ -224,7 +225,9 @@ export function House({ spotify }: { spotify: boolean }) {
             // three lines at 360px wide.
             <p className="c-home__bio">
               New York City software engineer since 2008, founder of{" "}
-              <a href={STUDIO} rel="me noopener">{STUDIO_NAME}</a>. Also on{" "}
+              <a href={STUDIO} rel="me noopener" onClick={() => trackStudioClick("home_bio")}>
+                {STUDIO_NAME}
+              </a>. Also on{" "}
               <a href={LINKEDIN} rel="me noopener">LinkedIn</a>,{" "}
               <a href={GITHUB} rel="me noopener">GitHub</a>,{" "}
               <a href={NPM_PROFILE} rel="me noopener">npm</a> and{" "}
