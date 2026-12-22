@@ -1568,6 +1568,11 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   padding: clamp(32px, 4cqi, 52px) 0;
   border-top: 1px solid var(--border);
 }
+/* Clear of the bar that sticks to the top of the panel. */
+.c-life > section { scroll-margin-top: 48px; }
+/* #wardrobe is part of Things: its link lands on the heading, and the words are marked. */
+.c-life__here { position: absolute; scroll-margin-top: 84px; }
+.c-life mark { padding: 0.05em 0.2em; margin-inline: -0.2em; border-radius: 4px; background: rgba(255, 190, 110, 0.2); color: var(--ink); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .c-life__text { max-width: 62ch; }
 .c-life__text p { margin: 0 0 1em; font-size: 1.125rem; line-height: 1.7; color: var(--muted); text-wrap: pretty; }
 .c-life__quote { margin: clamp(40px, 6cqi, 80px) 0 0; }
@@ -1586,6 +1591,15 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   .c-booklist { columns: 1; }
   .c-life > section { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Contact ── */
+.c-ways { margin: 0; padding: 0; list-style: none; }
+.c-ways > li { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--border); }
+.c-ways > li:last-child { border-bottom: 1px solid var(--border); }
+.c-ways__way { display: grid; flex: 1; min-width: 0; gap: 3px; padding: 20px 0; }
+.c-ways__name { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; color: var(--ink); }
+.c-ways__what { overflow-wrap: anywhere; color: var(--muted); transition: color 160ms var(--ease-out); }
+.c-ways__way:hover .c-ways__what { color: var(--ink); }
 
 /* ── Places ── */
 .c-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2.6cqi, 22px); margin-top: clamp(28px, 4cqi, 44px); }
@@ -1611,6 +1625,7 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 /* above the still, which React re-inserts after the canvas on each walk */
 .c-house__stage canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 500ms var(--ease-out); }
 .c-house__stage[data-ready="true"] canvas { opacity: 1; }
+.c-house__picture { display: contents; }
 .c-house__still { width: 100%; height: 100%; object-fit: cover; }
 .c-house__stage::after {
   content: "";
@@ -1625,7 +1640,27 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-house[data-page] .c-house__stage::after { background: linear-gradient(rgba(26, 15, 9, 0.55), transparent 130px); }
 
 .c-rooms { position: fixed; z-index: 30; inset: 0 auto auto 0; padding: 12px clamp(8px, 3.2vw, 52px); }
-.c-rooms nav { display: flex; }
+/* One dark strip under the names: a white ceiling at noon, or a lamp at night,
+   would drown them (4.5:1 at every hour, over any view). */
+.c-rooms nav { display: flex; border-radius: 12px; background: rgba(33, 20, 13, 0.5); }
+/* Six rooms are wider than a phone: they scroll sideways, fading at the edges. */
+@media (max-width: 640px) {
+  .c-rooms { right: 0; padding-inline: 0; }
+  .c-rooms nav {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding-inline: 16px;
+    border-radius: 0;
+    background: rgba(33, 20, 13, 0.74);
+    mask-image: linear-gradient(90deg, transparent, #000 20px calc(100% - 20px), transparent);
+  }
+  .c-rooms nav::-webkit-scrollbar { display: none; }
+  .c-rooms__room { flex: none; }
+  /* the strip clips what is outside it: the ring goes inside the link, clear of the fade */
+  .c-rooms nav { scroll-padding-inline: 28px; }
+  .c-rooms__room:focus-visible { outline-offset: -4px; }
+}
 .c-rooms__room {
   display: inline-flex;
   align-items: center;
@@ -1699,9 +1734,12 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-spot {
   --x: var(--wx);
   --y: var(--wy);
+  /* Half the widest label: one near the side of a narrow window stays whole. */
+  --half: 84px;
   position: absolute;
-  left: calc(50% + var(--x) * 100cqh);
+  left: clamp(var(--half), 50% + var(--x) * 100cqh, 100% - var(--half));
   top: calc(50% + var(--y) * 100cqh);
+  width: max-content;
   transform: translate(-50%, -100%);
   display: grid;
   justify-items: center;
@@ -1728,9 +1766,23 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-spot:hover,
 .c-spot:focus-visible { background: #21140d; }
 @container (max-aspect-ratio: 1/1) {
-  .c-spot { --x: var(--tx); --y: var(--ty); padding: 4px 11px; }
+  .c-spot { --x: var(--tx); --y: var(--ty); --half: 52px; padding: 4px 11px; }
   .c-spot__object { display: none; }
   .c-home__hint { display: block; }
+  /* A phone sees a slice of the room. The label of a thing outside it waits at
+     the edge, and points: each arrow has no width until its thing is past that side. */
+  .c-spot { grid-auto-flow: column; }
+  .c-spot::before,
+  .c-spot::after {
+    content: "";
+    align-self: center;
+    --past: calc(var(--way) * var(--x) * 100cqh - 50cqw);
+    width: clamp(0px, var(--past) * 99, 8px);
+    height: 11px;
+    background: currentColor;
+  }
+  .c-spot::before { --way: -1; margin-right: clamp(0px, var(--past) * 99, 7px); clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+  .c-spot::after { --way: 1; margin-left: clamp(0px, var(--past) * 99, 7px); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 }
 
 /* The library: the shelf, with the words out of the way of the books. */
@@ -1781,8 +1833,20 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 @media (max-width: 899.98px) {
   .c-page { width: auto; min-height: 60svh; margin: 46svh 0 0; padding-top: 8px; border-radius: 20px 20px 0 0; box-shadow: 0 -20px 50px -16px rgba(15, 8, 4, 0.7); }
   .c-rooms { position: absolute; }
+  /* The thing you came to see is above the sheet, and scrolling to its part of
+     the page would push it off the screen. The part comes first instead, and the
+     margin, which is taller than anything over it, keeps the page where it is.
+     :target is for a link straight here; it doesn't follow links within the site. */
+  .c-life { display: flex; flex-direction: column; }
+  .c-life > section, .c-life__here { scroll-margin-top: 300svh; }
+  .c-life > section:is(:target, :has(:target)) { order: -1; }
+  .c-life > section[data-asked] { order: -2; }
   .c-house[data-page] .c-house__still { position: absolute; top: -27svh; width: 100%; height: 100svh; }
 }
+
+/* A link straight to a room is served as the living room's page: its words wait
+   for the right ones. */
+[data-arriving] :is(.c-home__words, .c-home__bio, .c-home__spots) { visibility: hidden; }
 
 /* While you walk, the page and the labels wait. */
 .c-page,
@@ -1791,7 +1855,7 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-home__spots { transition: opacity 320ms var(--ease-out), translate 420ms var(--ease-out); }
 [data-walking="true"] :is(.c-page, .c-home__words, .c-home__bio, .c-home__spots) { opacity: 0; pointer-events: none; transition-duration: 0s; }
 [data-walking="true"] .c-page { translate: 0 18px; }
-[data-walking="true"] .c-spot { pointer-events: none; }
+[data-walking] .c-spot { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .c-page,
   .c-home__words,

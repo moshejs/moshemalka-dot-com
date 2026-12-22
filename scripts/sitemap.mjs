@@ -1,11 +1,11 @@
 // Writes public/sitemap.xml at build time (runs before `next build`).
 //
-// The site has nine indexable pages; everything else is the 404 or /api/*.
+// The site has ten indexable pages; everything else is the 404 or /api/*.
 // Each page's <lastmod> is the date of the newest commit touching the files
 // that render it, so it moves only when the page actually changes. Falls back
 // to today when git history isn't available.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SITE = "https://moshemalka.com";
@@ -47,6 +47,11 @@ const PAGES = [
     sources: ["pages/now.tsx", "components/LiveStats.tsx", "components/Insights.tsx"],
   },
   {
+    path: "/contact",
+    priority: "0.7",
+    sources: ["pages/contact.tsx", "components/Contact.tsx"],
+  },
+  {
     path: "/projects",
     priority: "0.6",
     sources: ["pages/projects.tsx", "lib/ledger.ts", "data/npm-downloads.json"],
@@ -60,14 +65,11 @@ const PAGES = [
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+const git = (...args) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+
 function lastmod(sources) {
   try {
-    const iso = execFileSync("git", ["log", "-1", "--format=%cI", "--", ...sources], {
-      cwd: root,
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString()
-      .trim();
+    const iso = git("log", "-1", "--format=%cI", "--", ...sources);
     if (iso) return iso.slice(0, 10);
   } catch {
     // No git (or no history): use the build date.
@@ -91,3 +93,18 @@ ${urls}
 
 writeFileSync(new URL("../public/sitemap.xml", import.meta.url), xml);
 console.log(`sitemap.xml: ${PAGES.length} URLs`);
+
+// The homepage's structured data says when it was first published and last
+// changed (pages/index.tsx). A host may build from a shallow clone, where git
+// has forgotten the first commit, so that date is kept in the repo and
+// rewritten only when the full history is here to read it from.
+const DATES = new URL("../data/home-dates.json", import.meta.url);
+try {
+  if (git("rev-parse", "--is-shallow-repository") === "false") {
+    const created = git("log", "--diff-filter=A", "--format=%cI", "--", "pages/index.tsx").split("\n").pop();
+    const was = JSON.parse(readFileSync(DATES, "utf8"));
+    if (created && created !== was.created) writeFileSync(DATES, JSON.stringify({ created }) + "\n");
+  }
+} catch {
+  // No git: the date already in the repo stands.
+}

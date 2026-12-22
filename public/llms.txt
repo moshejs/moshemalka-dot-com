@@ -16,6 +16,7 @@ This is the official personal site of Moshe Malka, the New York City software en
 - [Life](https://moshemalka.com/life): family, faith, home and interests
 - [Places](https://moshemalka.com/places): his travel photographs, one from each of 14 places
 - [Now](https://moshemalka.com/now): a year of weekly Oura averages (steps, sleep, readiness)
+- [Contact](https://moshemalka.com/contact): email, LinkedIn, GitHub, and Quentin.Code for studio work
 - [Library](https://moshemalka.com/study): the bookcase in that home, with 121 books Moshe Malka has read to take down and look at
 
 ## Career

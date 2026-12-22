@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   Color,
+  DataTexture,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -16,10 +17,14 @@ import {
   TextureLoader,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { FLOOR2 } from "@/lib/house";
+import type { Daylight } from "@/lib/daylight";
+import { FLOOR2, type Floor } from "@/lib/house";
 import { buildWatch, type Watch } from "@/components/watch/scene";
 import type { Lamp } from "./baked";
+import { City } from "./city";
+import { PICTURES, type Picture } from "./pictures";
 import { drawCode, drawGlow, texture } from "./textures";
+import type { Tv } from "./tv";
 
 const X = 2.4;
 const BACK = -3.2;
@@ -36,13 +41,14 @@ export const LAMPS: Record<"down" | "up", Lamp[]> = {
     { at: [-1.36, 1.66, -1.97], color: "#ffc98e", power: 5 },
     { at: [0.6, 0.78, BACK + 0.26], color: "#ffc98e", power: 1.6 },
     { at: [-0.9, 1.9, 3.1], color: "#ffd2a0", power: 4 },
-    { at: [1.9, 1.75, -1.97], color: "#ffd2a0", power: 0.8 },
+    { at: [1.72, 2.45, 4.45], color: "#ffd2a0", power: 3 },
   ],
   up: [
     { at: [0.1, F + 2.17, 5.9], color: "#ffd2a0", power: 6 },
-    { at: [-1.35, F + 1.12, BACK2 - 0.68], color: "#ffc98e", power: 1.4 },
+    { at: [-1.8, F + 1.12, 7.35], color: "#ffc98e", power: 1.4 },
     { at: [X - 0.26, F + 0.76, -0.35], color: "#ffc98e", power: 2.4 },
     { at: [X - 0.26, F + 0.76, -2.65], color: "#ffc98e", power: 2.4 },
+    { at: [0.95, F + 2.1, 2.3], color: "#ffb98a", power: 2 },
   ],
 };
 
@@ -51,7 +57,7 @@ export const LAMPS: Record<"down" | "up", Lamp[]> = {
  * is outside. The rooms themselves are built in scripts/house and loaded by
  * ./baked. The exact pieces and colours are stand-ins until he confirms them.
  */
-export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
+export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   const scene = new Scene();
   scene.background = new Color("#150d12");
   const down = new Group();
@@ -59,39 +65,40 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
   scene.add(down, up);
 
   const loader = new TextureLoader();
-  const load = (url: string, use: (t: Texture) => void) =>
-    loader.load(url, (t) => {
-      t.colorSpace = SRGBColorSpace;
-      t.anisotropy = 8;
-      use(t);
-      opts.onTexture();
-    });
+  // what each floor waits for before it is shown; a picture that fails is left dark
+  const coming: Record<Floor, Promise<unknown>[]> = { down: [], up: [] };
+  const load = (url: string, floor: Floor, use: (t: Texture) => void) =>
+    coming[floor].push(
+      loader.loadAsync(url).then(
+        (t) => {
+          t.colorSpace = SRGBColorSpace;
+          t.anisotropy = 8;
+          use(t);
+          opts.onTexture();
+        },
+        () => {},
+      ),
+    );
+  // from the start, so that a picture arriving builds no shader
+  const plain = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  plain.colorSpace = SRGBColorSpace;
+  plain.needsUpdate = true;
 
   /* ── Outside ── */
-  // each floor looks out on its own, sized so the skyline sits at eye level
-  const cityMat = new MeshBasicMaterial({ color: "#241a35" });
-  for (const [g, w, horizon] of [[down, 14, 0.7], [up, 24, F + 0.8]] as const) {
-    const h = (w * 2) / 3;
-    const city = new Mesh(new PlaneGeometry(w, h), cityMat);
-    city.position.set(DOOR_MID, horizon + h * 0.255, BACK - 9);
-    g.add(city);
-  }
-  const paneMat = new MeshBasicMaterial({ color: "#241a35" });
-  const pane = new Mesh(new PlaneGeometry(0.95, 1.15), paneMat);
+  // one city for both floors: two of them, one behind the other, flickered on
+  // the stairs. Each floor's is as wide and as high as it has always been from
+  // where you stand in the living room and the bedroom.
+  const city = new City(opts.onTexture);
+  const down_ = { spread: 0.9, centre: [-0.085, -0.053] as [number, number] };
+  const up_ = { spread: 1.93, centre: [-0.175, -0.06] as [number, number] };
+  const far = city.view(90, 50, down_, up_, 0.95);
+  far.position.set(DOOR_MID, 3, BACK - 9);
+  scene.add(far);
+  const den = { spread: 1.4, centre: [-0.4, -0.13] as [number, number] };
+  const pane = city.view(0.95, 1.15, den, den, 0.85, true);
   pane.rotation.y = Math.PI;
   pane.position.set(1.55, F + 1.45, BACK2 - 0.004);
   up.add(pane);
-  load("/house/city.webp", (t) => {
-    cityMat.map = t;
-    cityMat.color.setScalar(0.95);
-    cityMat.needsUpdate = true;
-    const part = t.clone();
-    part.repeat.set(0.2, 0.36);
-    part.offset.set(0.56, 0.16);
-    paneMat.map = part;
-    paneMat.color.setScalar(0.85);
-    paneMat.needsUpdate = true;
-  });
   // panes of glass, seen only by what they reflect
   const glass = new MeshStandardMaterial({ color: "#000000", roughness: 0.03, transparent: true, opacity: 0.16, depthWrite: false });
   for (const [g, y] of [[down, 0], [up, F]] as const) {
@@ -109,7 +116,8 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
     parent.add(m);
     return m;
   };
-  screen(opts.tv, 1.5, 0.845, [1.22, 1.4, BACK + 0.063], 0, down, 1.15);
+  const set = screen(opts.tv.maps[0], 1.5, 0.845, [1.22, 1.4, BACK + 0.063], 0, down, 1.15);
+  opts.tv.wire(set.material);
   const desk = { x: -0.55, y: F + 0.74, z: BACK2 - 0.42 };
   for (const [side, turn, seed] of [[1, 0.14, 31], [-1, -0.14, 58]]) {
     const r = Math.PI + turn;
@@ -117,30 +125,43 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
     m.translateZ(0.0085);
   }
 
-  /* ── His photographs, in the frames on the walls ── */
-  const picture = (url: string, w: number, h: number, at: Place, turn: number, parent: Object3D, level: number) => {
-    const m = new MeshBasicMaterial({ color: "#1a1512" });
+  /* ── The pictures in the frames on the walls; see ./pictures ── */
+  const hung: { m: MeshBasicMaterial; level: number; here: boolean }[] = [];
+  let hour: Daylight | null = null;
+  const LAMPLIT = new Color("#ffe9cf");
+  /** A picture has no light of its own: lamps in the evening, the window by day. */
+  const show = ({ m, level, here }: (typeof hung)[number]) => {
+    if (!hour) return;
+    const { lampLevel, skyColor } = hour;
+    m.color.copy(LAMPLIT).multiplyScalar(lampLevel);
+    m.color.r += skyColor[0] * 0.34;
+    m.color.g += skyColor[1] * 0.34;
+    m.color.b += skyColor[2] * 0.34;
+    m.color.multiplyScalar(here ? level : level * 0.02);
+  };
+  const picture = ({ url, w, h, at, turn, lean = 0, level, floor }: Picture, parent: Object3D) => {
+    const m = new MeshBasicMaterial({ map: plain });
+    const own = { m, level, here: false };
+    hung.push(own);
     const mesh = new Mesh(new PlaneGeometry(w, h), m);
     mesh.position.set(...at);
-    mesh.rotation.y = turn;
+    mesh.rotation.set(-lean, turn, 0, "YXZ");
     parent.add(mesh);
-    load(url, (t) => {
+    load(url, floor, (t) => {
       m.map = t;
-      m.color.set("#ffe9cf").multiplyScalar(level);
-      m.needsUpdate = true;
+      own.here = true;
+      show(own);
     });
   };
-  picture("/moshe.jpg", 0.4, 0.52, [0.08, 1.58, BACK + 0.018], 0, down, 0.85);
-  picture("/house/wall/couch.webp", 1.3, 0.8125, [-X + 0.023, 1.62, -1.2], Math.PI / 2, down, 0.95);
-  picture("/house/wall/cabinet.webp", 0.5, 0.68, [-X + 0.023, 1.72, 1.15], Math.PI / 2, down, 0.85);
-  picture("/house/wall/bedroom.webp", 1, 0.625, [1.15, F + 1.55, BACK + 0.018], 0, up, 0.85);
-  for (let i = 0; i < 6; i++)
-    picture(`/house/wall/den-${i + 1}.webp`, 0.82, 0.5125, [-X + 0.023, F + (i < 3 ? 1.8 : 1.15), 5.06 + (i % 3) * 0.95], Math.PI / 2, up, 0.95);
+  for (const p of PICTURES) picture(p, p.floor === "down" ? down : up);
 
   /* ── The glow around each lamp ── */
   const glowMap = texture(drawGlow());
+  const glows: { m: SpriteMaterial; opacity: number }[] = [];
   const glow = (at: Place, size: number, opacity: number, parent: Object3D) => {
-    const s = new Sprite(new SpriteMaterial({ map: glowMap, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity }));
+    const m = new SpriteMaterial({ map: glowMap, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity });
+    glows.push({ m, opacity });
+    const s = new Sprite(m);
     s.scale.setScalar(size);
     s.position.set(...at);
     parent.add(s);
@@ -149,7 +170,6 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
   glow([0.6, 0.78, BACK + 0.4], 0.9, 0.2, down);
   glow([0.1, F + 2.17, 5.75], 1.1, 0.16, up);
   for (const z of [-0.35, -2.65]) glow([X - 0.4, F + 0.76, z], 0.8, 0.2, up);
-  glow([-0.99, F + 0.73, BACK - 0.92], 0.42, 0.7, up);
 
   /* ── The watch on its stand: the site's own model, unaltered ── */
   const watch: Watch = buildWatch(8);
@@ -171,5 +191,22 @@ export function buildLive(opts: { tv: Texture; onTexture: () => void }) {
   key.position.set(-1.2, 1.75, 1.15);
   scene.add(key);
 
-  return { scene, down, up, watch };
+  const LAMPLIGHT = new Color("#ffd9b0");
+  /** The hour, for everything here; resolves when its view of the city is in. */
+  const setLight = (d: Daylight) => {
+    hour = d;
+    const [r, g, b] = d.skyColor;
+    hung.forEach(show);
+    for (const { m, opacity } of glows) m.opacity = opacity * d.lampLevel;
+    key.color.setRGB(LAMPLIGHT.r * d.lampLevel + r * 0.36, LAMPLIGHT.g * d.lampLevel + g * 0.36, LAMPLIGHT.b * d.lampLevel + b * 0.36);
+    return city.setLight(d);
+  };
+  const dispose = () => {
+    city.dispose();
+    plain.dispose();
+  };
+  /** When everything hung on a floor is up. */
+  const hungUp = (floor: Floor) => Promise.all(coming[floor]);
+
+  return { scene, down, up, watch, setLight, hungUp, cityTextures: () => city.textures(), dispose };
 }

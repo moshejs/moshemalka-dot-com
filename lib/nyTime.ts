@@ -1,16 +1,16 @@
 export type Time = { h: number; m: number; s: number };
 
-/** The wall-clock time in New York right now; h is 0–11, s is fractional. */
-export function nyTime(): Time {
+/** The wall-clock time in New York, now unless told otherwise; h is 0–11, s is fractional. */
+export function nyTime(now = new Date()): Time {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
     hour: "numeric",
     minute: "numeric",
     second: "numeric",
     hourCycle: "h23",
-  }).formatToParts(new Date());
+  }).formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  return { h: get("hour") % 12, m: get("minute"), s: get("second") + (Date.now() % 1000) / 1000 };
+  return { h: get("hour") % 12, m: get("minute"), s: get("second") + now.getMilliseconds() / 1000 };
 }
 
 /** Hand angles in clockwise degrees from twelve. */

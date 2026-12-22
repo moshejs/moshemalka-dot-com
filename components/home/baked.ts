@@ -15,16 +15,21 @@ import {
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import recipes from "@/scripts/house/materials.json";
+import type { Daylight } from "@/lib/daylight";
+import { FLOOR2, type Floor } from "@/lib/house";
+import shared from "@/scripts/house/materials.json";
+import bedroom from "@/scripts/house/materials/bedroom.json";
+import den from "@/scripts/house/materials/den.json";
+import entrykitchen from "@/scripts/house/materials/entrykitchen.json";
+import living from "@/scripts/house/materials/living.json";
 
 /**
  * Loads a floor of the house built by scripts/house: geometry, and the light
- * Blender worked out for it. The light is final, so nothing here casts a
- * shadow; the shader only adds what depends on where you stand (reflections,
- * the lamps' shine) and lets the weave and grain catch the light.
+ * Blender worked out for it, in two layers: the lamps, and the daylight. The
+ * shader mixes them by the hour (lib/daylight.ts). Nothing here casts a shadow;
+ * it only adds what depends on where you stand (reflections, the lamps' shine)
+ * and lets the weave and grain catch the light.
  */
-export type Floor = "down" | "up";
-
 type Group_ = {
   mat: string;
   kind: "lm" | "vc";
@@ -35,10 +40,13 @@ type Group_ = {
   pos: number;
   nor: number;
   uv0: number;
+  /** Lamps by vertex, or the map's coordinates; both maps share them. */
   light: number;
+  /** Daylight by vertex; "vc" only. */
+  sky?: number;
   idx: number;
 };
-type Head = { origin: [number, number, number]; extent: number; ceil: number; groups: Group_[] };
+type Head = { origin: [number, number, number]; extent: number; ceil: number; skyCeil: number; groups: Group_[] };
 type Recipe = {
   set?: string;
   color: string;
@@ -51,39 +59,46 @@ type Recipe = {
   power?: number;
   double?: boolean;
   repeat?: number[];
+  glass?: boolean;
+  opacity?: number;
 };
+
+/** The shared surfaces and each area's own; scripts/house/kit.py reads the same files. */
+export const RECIPES: Record<string, Recipe> = { ...shared, ...entrykitchen, ...living, ...den, ...bedroom };
 
 /** Brightest light the maps hold, stored as a cube root; see scripts/house/light.mjs. */
 const LIGHT_CEIL = 2;
 
-const LAMPS = 4;
+/** How much daylight there is where the window can't be seen. */
+const FILL = 0.3;
+
+const LAMPS = 5;
 export type Lamp = { at: [number, number, number]; color: string; power: number };
 
+/** Where daylight comes in: the balcony door, and upstairs the den's window too. */
+const WINDOWS: Record<Floor, [Vector3, Vector3]> = {
+  down: [new Vector3(-1.2, 1.2, -3.1), new Vector3(0, -50, 0)],
+  up: [new Vector3(-1.2, FLOOR2 + 1.2, -3.1), new Vector3(1.55, FLOOR2 + 1.45, 7.75)],
+};
+/** Lampshades: brightest where you look straight into them. */
+const SHADE = /shade|globe|lamp_01_glass/;
+
 /** Scanned models keep their own maps: name → which maps exist. */
-const SCANS: Record<string, "arm" | "rough"> = {
-  potted_plant_01_leaves: "rough",
-  potted_plant_01_pot: "rough",
-  potted_plant_02_leaves: "rough",
-  potted_plant_02_pot: "rough",
+export const SCANS: Record<string, "arm" | "rough"> = {
   potted_plant_04: "arm",
   chess_set_board: "arm",
   chess_set_pieces_black: "arm",
   chess_set_pieces_white: "arm",
-  mid_century_lounge_chair: "arm",
-  modern_arm_chair_01_legs: "arm",
-  modern_arm_chair_01_pillow: "arm",
-  modern_wooden_cabinet: "arm",
   ceramic_vase_01: "arm",
-  side_table_01: "arm",
   pot_enamel_01: "arm",
   brass_candleholders_02: "arm",
 };
 /** The few parts of them that don't. */
-const PLAIN: Record<string, Recipe> = {
+export const PLAIN: Record<string, Recipe> = {
   brass_candleholders_candles: { color: "#efe3cc", rough: 0.6 },
   brass_candleholders_flame: { color: "#ffd9a0", emit: [1, 0.7, 0.36], power: 5 },
   modern_ceiling_globe: { color: "#fff", emit: [1, 0.78, 0.5], power: 2.6 },
-  modern_ceiling_lamp_01_glass: { color: "#fff", emit: [1, 0.78, 0.5], power: 1.6 },
+  modern_ceiling_lamp_01_glass: { color: "#f7ead6", emit: [1, 0.78, 0.5], power: 1.6 },
   modern_ceiling_lamp_01: { color: "#8b857c", rough: 0.35, metal: 1 },
 };
 
@@ -98,8 +113,26 @@ export class Baker {
   private unsent: Texture[] = [];
   private textures = new Map<string, Promise<Texture>>();
   private all: Texture[] = [];
+  /** Everything that gives light of its own: its colour lit, and what a room's daylight makes of it unlit. */
+  private emitters: { colour: Color; lit: Color; unlit: Color }[] = [];
+  /** Shared by every surface, so the hour changes in one place and builds no shaders. */
+  private light = { lampLevel: { value: 1 }, skyColor: { value: new Color(0, 0, 0) }, lampShare: { value: 1 } };
 
   constructor(private anisotropy: number, private small: boolean) {}
+
+  /** The hour: how strong the lamps are, and what the sky is like. */
+  setLight({ lampLevel, skyColor }: Daylight) {
+    this.light.lampLevel.value = lampLevel;
+    this.light.skyColor.value.setRGB(...skyColor);
+    const sky = Math.max(...skyColor) / 2.3;
+    this.light.lampShare.value = lampLevel / (lampLevel + sky || 1);
+    for (const e of this.emitters) {
+      e.colour.copy(e.unlit).multiply(this.light.skyColor.value);
+      e.colour.r += e.lit.r * lampLevel;
+      e.colour.g += e.lit.g * lampLevel;
+      e.colour.b += e.lit.b * lampLevel;
+    }
+  }
 
   /** A texture by name, shared, on the GPU once. `repeat` gets its own copy. */
   private tex(name: string, colour: boolean, repeat?: number[]) {
@@ -123,15 +156,21 @@ export class Baker {
     return p;
   }
 
-  private async material(name: string, kind: "lm" | "vc", light: Texture, ceil: number, lamps: Lamp[]) {
+  private async material(name: string, kind: "lm" | "vc", floor: Lit) {
     const scan = SCANS[name];
-    const r = (recipes as Record<string, Recipe>)[name] ?? PLAIN[name];
-    if (!scan && !r) throw new Error(`no material for ${name}`);
+    // lib/baked.test.ts sees to it that every surface has a recipe; one that slipped
+    // through is drawn in clay, which beats no house at all
+    const r = RECIPES[name] ?? PLAIN[name] ?? { color: "#8a7f74" };
     if (r?.emit) {
       const [x, y, z] = r.emit;
       const glow = new Color(x, y, z).multiplyScalar(r.power ?? 1);
-      if (name !== "shade" && name !== "modern_ceiling_globe") return new MeshBasicMaterial({ color: glow, side: DoubleSide });
-      // a lit shade is brightest where you look straight into it
+      const own = (colour: Color, unlit: number) =>
+        this.emitters.push({ colour, lit: glow.clone(), unlit: new Color(r.color).multiplyScalar(unlit) });
+      if (!SHADE.test(name)) {
+        const lamp = new MeshBasicMaterial({ color: glow, side: DoubleSide });
+        own(lamp.color, 0.14);
+        return lamp;
+      }
       const shade = new MeshStandardMaterial({ color: "#000", roughness: 1, envMapIntensity: 0, emissive: glow, side: DoubleSide });
       shade.onBeforeCompile = (s) => {
         s.fragmentShader = s.fragmentShader.replace(
@@ -140,9 +179,10 @@ export class Baker {
         );
       };
       shade.customProgramCacheKey = () => "shade";
+      own(shade.emissive, 0.155);
       return shade;
     }
-    const m = new MeshStandardMaterial({ dithering: true });
+    const m = new MeshStandardMaterial({ name, dithering: true });
     if (scan) {
       const [diff, nor, arm] = await Promise.all([
         this.tex(`${name}-diff`, true),
@@ -157,7 +197,7 @@ export class Baker {
         m.metalnessMap = arm;
         m.metalness = 1;
       }
-      if (/leaves|plant_04/.test(name)) m.side = DoubleSide;
+      if (/plant/.test(name)) m.side = DoubleSide;
     } else {
       const diff = r.diff ?? (r.map ? `${r.set}-diff` : null);
       const [map, nor, rough] = await Promise.all([
@@ -174,16 +214,26 @@ export class Baker {
       m.metalness = r.metal ?? 0;
       if (r.double) m.side = DoubleSide;
     }
-    light_(m, kind, light, ceil, lamps);
+    if (r?.glass) {
+      m.transparent = true;
+      m.depthWrite = false;
+      m.opacity = r.opacity ?? 0.16;
+    }
+    light_(m, kind, floor, this.light, !!r?.glass);
     return m;
   }
 
   async floor(which: Floor, lamps: Lamp[]): Promise<Group> {
     const size = this.small ? "-small" : "";
-    const [buf, light] = await Promise.all([unpack(`/house/${which}.bin`), this.tex(`/house/${which}-light${size}.webp`, false)]);
+    const [buf, map, sky] = await Promise.all([
+      unpack(`/house/${which}.bin`),
+      this.tex(`/house/${which}-light${size}.webp`, false),
+      this.tex(`/house/${which}-sky${size}.webp`, false),
+    ]);
     const n = new DataView(buf).getUint32(0, true);
     const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Head;
     const base = 4 + n;
+    const lit: Lit = { map, sky, ceil: head.ceil, skyCeil: head.skyCeil, lamps, windows: WINDOWS[which] };
     const floor = new Group();
     await Promise.all(
       head.groups.map(async (g) => {
@@ -196,9 +246,12 @@ export class Baker {
         geo.setAttribute("uv", new BufferAttribute(out, 2));
         if (g.kind === "lm") geo.setAttribute("bakedUv", new BufferAttribute(new Uint16Array(buf, base + g.light, g.verts * 2), 2, true));
         else geo.setAttribute("baked", new BufferAttribute(new Uint8Array(buf, base + g.light, g.verts * 4), 4, true));
+        if (g.kind === "vc") geo.setAttribute("bakedSky", new BufferAttribute(new Uint8Array(buf, base + g.sky!, g.verts * 4), 4, true));
         geo.setIndex(new BufferAttribute(g.wide ? new Uint32Array(buf, base + g.idx, g.count) : new Uint16Array(buf, base + g.idx, g.count), 1));
-        const mesh = new Mesh(geo, await this.material(g.mat, g.kind, light, head.ceil, lamps));
+        const mesh = new Mesh(geo, await this.material(g.mat, g.kind, lit));
         mesh.name = g.mat;
+        // glass goes on after everything behind it
+        if (RECIPES[g.mat]?.glass) mesh.renderOrder = 2;
         mesh.scale.setScalar(head.extent);
         mesh.position.set(...head.origin);
         floor.add(mesh);
@@ -217,48 +270,85 @@ export class Baker {
   }
 }
 
+type Lit = { map: Texture; sky: Texture; ceil: number; skyCeil: number; lamps: Lamp[]; windows: [Vector3, Vector3] };
+
 /** Swap three's lighting for the baked light, plus shine from the lamps. */
-function light_(m: MeshStandardMaterial, kind: "lm" | "vc", map: Texture, ceil: number, lamps: Lamp[]) {
+function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, skyCeil, lamps, windows }: Lit, hour: object, glass: boolean) {
   const at = Array.from({ length: LAMPS }, (_, i) => new Vector3(...(lamps[i]?.at ?? [0, -50, 0])));
   const power = Array.from({ length: LAMPS }, (_, i) => new Color(lamps[i]?.color ?? "#000").multiplyScalar(lamps[i]?.power ?? 0));
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, { bakedMap: { value: map }, bakedCeil: { value: ceil }, lampAt: { value: at }, lampPower: { value: power } });
+    Object.assign(s.uniforms, hour, {
+      bakedMap: { value: map },
+      bakedSkyMap: { value: sky },
+      bakedCeil: { value: new Vector2(ceil, skyCeil) },
+      lampAt: { value: at },
+      lampPower: { value: power },
+      windowAt: { value: windows },
+    });
     const lm = kind === "lm";
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\n${lm ? "attribute vec2 bakedUv; varying vec2 vBaked;" : "attribute vec4 baked; varying vec3 vBaked;"}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvBaked = ${lm ? "bakedUv" : "baked.rgb"};`);
+      .replace("#include <common>", `#include <common>\n${lm ? "attribute vec2 bakedUv; varying vec2 vBaked;" : "attribute vec4 baked; attribute vec4 bakedSky; varying vec3 vBaked; varying vec3 vBakedSky;"}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${lm ? "vBaked = bakedUv;" : "vBaked = baked.rgb; vBakedSky = bakedSky.rgb;"}`);
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-        ${lm ? "uniform sampler2D bakedMap; varying vec2 vBaked;" : "varying vec3 vBaked;"}
-        uniform float bakedCeil; uniform vec3 lampAt[${LAMPS}]; uniform vec3 lampPower[${LAMPS}];`,
+        ${lm ? "uniform sampler2D bakedMap; uniform sampler2D bakedSkyMap; varying vec2 vBaked;" : "varying vec3 vBaked; varying vec3 vBakedSky;"}
+        uniform vec2 bakedCeil; uniform vec3 lampAt[${LAMPS}]; uniform vec3 lampPower[${LAMPS}]; uniform vec3 windowAt[2];
+        uniform float lampLevel; uniform vec3 skyColor; uniform float lampShare;
+        float most(vec3 v) { return max(v.r, max(v.g, v.b)); }
+        // which way a small light lies, and how much of it arrives
+        vec4 from_(vec3 at) {
+          vec3 d = (viewMatrix * vec4(at, 1.0)).xyz + vViewPosition;
+          float r2 = max(dot(d, d), 0.04);
+          return vec4(d / sqrt(r2), 1.0 / r2);
+        }`,
       )
       .replace(
         "#include <lights_fragment_maps>",
-        `vec3 fell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
-        ${lm ? `fell *= fell * fell * ${LIGHT_CEIL.toFixed(1)};` : "fell *= fell * bakedCeil;"}
-        float seen = smoothstep(0.0, 0.5, max(fell.r, max(fell.g, fell.b)));
-        // bare metal takes no diffuse light, so none was baked for it
-        seen = mix(seen, 1.0, metalnessFactor);
+        `vec3 lampFell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
+        vec3 skyFell = ${lm ? "texture2D(bakedSkyMap, vBaked).rgb" : "vBakedSky"};
+        ${
+          lm
+            ? `lampFell *= lampFell * lampFell * ${LIGHT_CEIL.toFixed(1)}; skyFell *= skyFell * skyFell * ${LIGHT_CEIL.toFixed(1)};`
+            : "lampFell *= lampFell * bakedCeil.x; skyFell *= skyFell * bakedCeil.y;"
+        }
+        // How open a place is, from either layer at full strength, so that a
+        // corner stays a corner whatever the hour.
+        // Bare metal takes no diffuse light, so none was baked for it.
+        float lampSeen = mix(smoothstep(0.0, 0.5, most(lampFell)), 1.0, metalnessFactor);
+        float skySeen = max(lampSeen * 0.6, mix(smoothstep(0.0, 0.3, most(skyFell)), 1.0, metalnessFactor));
+        float seen = mix(skySeen, lampSeen, lampShare);
         vec3 toward = vec3(0.0); float total = 1e-4;
         for (int i = 0; i < ${LAMPS}; i++) {
-          vec3 d = (viewMatrix * vec4(lampAt[i], 1.0)).xyz + vViewPosition;
-          float r2 = max(dot(d, d), 0.04);
-          vec3 l = d / sqrt(r2);
-          vec3 p = lampPower[i] / r2;
+          vec4 l = from_(lampAt[i]);
+          vec3 p = lampPower[i] * l.w;
           float w = max(p.r, p.g);
-          toward += l * w; total += w;
-          float facing = saturate(dot(geometryNormal, l)) * step(0.0, dot(nonPerturbedNormal, l));
-          reflectedLight.directSpecular += p * facing * seen * min(BRDF_GGX(l, geometryViewDir, geometryNormal, material), vec3(6.0));
+          toward += l.xyz * w; total += w;
+          float facing = saturate(dot(geometryNormal, l.xyz)) * step(0.0, dot(nonPerturbedNormal, l.xyz));
+          reflectedLight.directSpecular += p * lampLevel * facing * lampSeen * min(BRDF_GGX(l.xyz, geometryViewDir, geometryNormal, material), vec3(6.0));
         }
         toward /= total;
-        float relief = clamp(1.0 + 1.15 * (dot(geometryNormal, toward) - dot(nonPerturbedNormal, toward)), 0.35, 1.8);
-        irradiance += fell * PI * relief;
+        vec4 w0 = from_(windowAt[0]); vec4 w1 = from_(windowAt[1]);
+        vec3 out_ = (w0.xyz * w0.w + w1.xyz * w1.w) / (w0.w + w1.w);
+        vec3 bend = geometryNormal - nonPerturbedNormal;
+        lampFell *= clamp(1.0 + 1.15 * dot(bend, toward), 0.35, 1.8);
+        skyFell *= clamp(1.0 + 1.15 * dot(bend, out_), 0.35, 1.8);
+        // Daylight goes on round corners further than the bake follows it, and
+        // eyes get used to a dim room. Where the lamps reach is a fair map of
+        // how open each place is, without their colour.
+        float open_ = dot(lampFell, vec3(0.3, 0.5, 0.2));
+        skyFell += ${FILL.toFixed(2)} * open_ / (0.45 + open_);
+        irradiance += (lampFell * lampLevel + skyFell * skyColor) * PI${glass ? " * 0.4" : ""};
         #ifdef USE_ENVMAP
-          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(seen, 1.0, 0.1) * mix(0.65, 1.0, metalnessFactor);
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(seen, 1.0, ${glass ? "1.0" : "0.1"}) * mix(0.65, 1.0, metalnessFactor);
         #endif`,
       );
+    if (glass)
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        "diffuseColor.a = mix(opacity, 0.7, pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 4.0));\n#include <opaque_fragment>",
+      );
   };
-  m.customProgramCacheKey = () => `baked-${kind}`;
+  m.customProgramCacheKey = () => `baked-${kind}${glass ? "-glass" : ""}`;
 }

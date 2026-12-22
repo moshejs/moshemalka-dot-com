@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { ROOMS, VIEWS, viewFor } from "@/lib/house";
+import { useHash } from "@/lib/useHash";
 import { EMAIL, Icon, SITE_URL } from "./parts";
 
 /** Every page but home and the 3D study, in the order the footer lists them. */
@@ -13,13 +14,15 @@ export const PAGES = [
   { href: "/life", label: "Life" },
   { href: "/places", label: "Places" },
   { href: "/now", label: "Now" },
+  { href: "/contact", label: "Contact" },
 ] as const;
 
 export type PagePath = (typeof PAGES)[number]["href"];
 
 /** The way back to the room you were standing in. */
 export function Leave({ path }: { path: PagePath }) {
-  const room = ROOMS.find((r) => r.id === VIEWS[viewFor(path, "") ?? "living"].room)!;
+  const hash = useHash();
+  const room = ROOMS.find((r) => r.id === VIEWS[viewFor(path, hash) ?? "living"].room)!;
   return (
     <Link className="c-leave" href={room.href}>
       {Icon.back} Back to the {room.name.toLowerCase()}
@@ -117,6 +120,7 @@ const CARDS: Record<string, string> = {
   "/books": "The living-room bookcase, full of books.",
   "/places": "Six framed travel photographs on the den's green wall.",
   "/life": "A chessboard set up on the living-room table.",
+  "/contact": "The white front door, in a muted blue wall.",
   "/now": "The bed, with a lamp lit beside it.",
 };
 export const cardOf = (path: string) => ({ image: `${SITE_URL}/og${path}.jpg`, alt: `${CARDS[path]} From moshemalka.com.` });

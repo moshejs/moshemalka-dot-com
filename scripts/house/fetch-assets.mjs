@@ -5,13 +5,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
 const MODELS = [
-  "potted_plant_01", "potted_plant_02", "potted_plant_04", "chess_set", "mid_century_lounge_chair",
-  "modern_arm_chair_01", "modern_wooden_cabinet", "desk_lamp_arm_01", "modern_ceiling_lamp_01",
-  "throw_pillows_01", "ceramic_vase_01", "side_table_01", "hanging_picture_frame_01", "pot_enamel_01",
-  "brass_candleholders",
+  "potted_plant_04", "chess_set", "modern_ceiling_lamp_01", "ceramic_vase_01", "pot_enamel_01", "brass_candleholders",
 ];
 const MATERIALS = [
-  "oak_veneer_01", "walnut_veneer", "herringbone_parquet", "laminate_floor_02",
+  "oak_veneer_01", "walnut_veneer", "herringbone_parquet",
   "wool_boucle", "rough_linen", "velour_velvet", "white_plaster_02",
 ];
 const OUT = ".house-assets";

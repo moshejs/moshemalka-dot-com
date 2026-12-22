@@ -1,3 +1,4 @@
+import { MathUtils, type MeshBasicMaterial } from "three";
 import type { SpotifyState } from "@/lib/stats";
 import { canvas, texture } from "./textures";
 
@@ -6,11 +7,20 @@ const H = 720;
 
 /**
  * The TV. With Spotify connected it shows what is playing; otherwise it is
- * the sunrise alarm clock the owner turned his real one into.
+ * the sunrise alarm clock the owner turned his real one into. It has two
+ * pictures, and dissolves from the one showing to the other.
  */
-export function makeTv(sans: string, still = false) {
-  const { c, ctx } = canvas(W, H);
-  const map = texture(c);
+export type Tv = ReturnType<typeof makeTv>;
+const DISSOLVE = 1.6; // seconds
+
+export function makeTv(sans: string, still = false, now: () => Date = () => new Date()) {
+  const faces = [canvas(W, H), canvas(W, H)];
+  const maps = faces.map(({ c }) => texture(c));
+  /** Which picture is up, and how much of the second one shows. */
+  let up = 0;
+  const share = { value: 0 };
+  let at = 0;
+  let { ctx } = faces[0];
   let song: SpotifyState | null = null;
   let art: HTMLImageElement | null = null;
 
@@ -45,7 +55,7 @@ export function makeTv(sans: string, still = false) {
       minute: "2-digit",
       timeZone: "America/New_York",
     })
-      .format(new Date())
+      .format(now())
       .replace(/\s?[AP]M/i, "");
     ctx.fillText(time, W / 2, H * 0.42);
   }
@@ -78,30 +88,53 @@ export function makeTv(sans: string, still = false) {
     ctx.fillText(clip(s.artist, W - x - 80), x, 436);
   }
 
+  /** Draw what is on again: the clock's minute has changed. */
   function draw() {
+    ctx = faces[up].ctx;
     if (song) playing(song);
     else clock();
-    map.needsUpdate = true;
+    maps[up].needsUpdate = true;
   }
   draw();
 
   return {
-    map,
+    maps,
     draw,
-    /** Show a track; resolves once its cover is on screen, or without one. */
-    async show(s: SpotifyState | null) {
-      song = s;
-      art = null;
-      if (s?.albumArt) {
+    /** Teach a screen's material to show both pictures. */
+    wire(m: MeshBasicMaterial) {
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, { tvOther: { value: maps[1] }, tvShare: share });
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform sampler2D tvOther; uniform float tvShare;")
+          .replace("#include <map_fragment>", // one goes before the other comes, so their words never lie across each other
+            "diffuseColor *= texture2D(map, vMapUv) * (1.0 - smoothstep(0.0, 0.6, tvShare)) + texture2D(tvOther, vMapUv) * smoothstep(0.4, 1.0, tvShare);");
+      };
+      m.customProgramCacheKey = () => "tv";
+    },
+    /** Get a track ready behind what is on; `step` then dissolves to it. */
+    async show(s: SpotifyState) {
+      let cover: HTMLImageElement | null = null;
+      if (s.albumArt) {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.src = s.albumArt;
-        art = await img.decode().then(
+        cover = await img.decode().then(
           () => img,
           () => null,
         );
       }
-      if (song === s) draw();
+      song = s;
+      art = cover;
+      up = 1 - up;
+      draw();
     },
+    /** Move the dissolve on; true while it is going. */
+    step(dt: number, instant: boolean) {
+      if (at === up) return false;
+      at = instant ? up : MathUtils.clamp(at + (Math.sign(up - at) * dt) / DISSOLVE, 0, 1);
+      share.value = at;
+      return true;
+    },
+    dispose: () => maps.forEach((m) => m.dispose()),
   };
 }

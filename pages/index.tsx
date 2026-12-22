@@ -1,3 +1,4 @@
+import type { GetStaticProps } from "next";
 import Head from "next/head";
 import { OSS_PACKAGES } from "@/lib/portfolio";
 import { SHEVIRAH, SITE_URL, STUDIO_NAME } from "@/components/site/parts";
@@ -27,10 +28,23 @@ const PERSON_DESCRIPTION =
 const STUDIO_DESCRIPTION =
   "AI-first software studio — product development, automation, and legacy modernization led by Moshe Malka.";
 
+/** When this page was first published and last changed, from git: scripts/sitemap.mjs
+    works both out before each build. */
+type Dates = { created: string; modified: string | null };
+
+export const getStaticProps: GetStaticProps<Dates> = async () => {
+  const { readFile } = await import("fs/promises");
+  const { created } = JSON.parse(await readFile("data/home-dates.json", "utf8")) as { created: string };
+  // the same date the sitemap gives for "/"; there is no sitemap under `next dev`
+  const sitemap = await readFile("public/sitemap.xml", "utf8").catch(() => "");
+  const modified = sitemap.match(/<loc>[^<]*\.com\/<\/loc>\s*<lastmod>([^<]+)/)?.[1] ?? null;
+  return { props: { created, modified } };
+};
+
 // schema.org @graph — establishes "Moshe Malka" as a single entity Google can
 // reconcile (Person + WebSite + ProfilePage), with sameAs linking the verified
 // social profiles that feed entity/Knowledge-Graph signals for the name query.
-const STRUCTURED_DATA = {
+const structuredData = ({ created, modified }: Dates) => ({
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -110,6 +124,8 @@ const STRUCTURED_DATA = {
       isPartOf: { "@id": `${SITE_URL}/#website` },
       about: { "@id": `${SITE_URL}/#person` },
       mainEntity: { "@id": `${SITE_URL}/#person` },
+      dateCreated: created,
+      ...(modified && { dateModified: modified }),
       primaryImageOfPage: {
         "@type": "ImageObject",
         url: `${SITE_URL}/og-image.jpg`,
@@ -145,11 +161,11 @@ const STRUCTURED_DATA = {
       author: { "@id": `${SITE_URL}/#person` },
     })),
   ],
-};
+});
 
 /* ── Page ──────────────────────────────────────────────────────────── */
 
-export default function Home() {
+export default function Home(dates: Dates) {
   return (
     <>
       <Head>
@@ -187,7 +203,7 @@ export default function Home() {
         {/* Structured data — Person / WebSite / ProfilePage */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(dates)) }}
         />
       </Head>
     </>

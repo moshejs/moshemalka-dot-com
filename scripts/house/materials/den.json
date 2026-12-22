@@ -1,0 +1,10 @@
+{
+  "den-leather": {"set": "plaster", "tile": 0.22, "map": false, "nor": 0.25, "color": "#dccdb2", "rough": 0.46},
+  "den-white": {"color": "#ebe4d6", "rough": 0.42},
+  "den-wood": {"set": "walnut", "tile": 0.7, "color": "#c08f6c", "map": true, "nor": 0.8, "rough": 0.6},
+  "den-plastic": {"color": "#1d1b1a", "rough": 0.5},
+  "den-steel": {"color": "#77716a", "rough": 0.32, "metal": 0.9},
+  "den-mount": {"color": "#d99a35", "rough": 0.85},
+  "den-books": {"diff": "den-books", "color": "#ffffff", "rough": 0.6},
+  "den-rug": {"set": "boucle", "diff": "den-rug", "color": "#ffffff", "nor": 1.8, "rough": 1, "repeat": [7, 9.5]}
+}

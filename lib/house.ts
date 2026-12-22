@@ -4,15 +4,19 @@
  * labels before any 3D loads and the live scene moves them with the same maths.
  *
  * Metres. x runs across, y up, and the balconies are at -z. Upstairs starts at
- * FLOOR2.
+ * FLOOR2. Where everything stands: docs/HOUSE-PLAN.md.
  */
 export type Vec3 = readonly [number, number, number];
 export type Pose = { position: Vec3; lookAt: Vec3; fov: number };
 
 export const FLOOR2 = 2.95;
 
-export type Zone = "living" | "landing" | "den" | "bedroom";
-export type RoomId = "living" | "den" | "bedroom";
+export type Zone = "entry" | "kitchen" | "living" | "landing" | "den" | "bedroom";
+export type RoomId = "entry" | "kitchen" | "living" | "den" | "bedroom";
+export type Floor = "down" | "up";
+
+export const floorOf = (z: Zone): Floor => (z === "landing" || z === "den" || z === "bedroom" ? "up" : "down");
+
 export type ViewId =
   | RoomId
   | "tv"
@@ -23,7 +27,10 @@ export type ViewId =
   | "desk"
   | "screens"
   | "gallery"
-  | "bed";
+  | "bed"
+  | "stand"
+  | "door"
+  | "pot";
 
 type View = { zone: Zone; room: RoomId; position: Vec3; lookAt: Vec3; fov: number; tall?: Partial<Pose> };
 
@@ -35,7 +42,26 @@ export const VIEWS: Record<ViewId, View> = {
     position: [0.1, 1.52, 3.3],
     lookAt: [0, 1.18, -3.2],
     fov: 46,
-    tall: { position: [0.95, 1.56, 3.3], lookAt: [0.02, 0.92, -3.2], fov: 56 },
+    // a phone sees the end of the sofa, the table, the plant and the TV from back here
+    tall: { position: [-0.1, 1.58, 3.75], lookAt: [-0.62, 0.98, -3.2], fov: 70 },
+  },
+  // the front of the same floor, behind where the living room is seen from
+  entry: {
+    zone: "entry",
+    room: "entry",
+    position: [0.6, 1.52, 3.0],
+    lookAt: [1.8, 1.2, 5.7],
+    fov: 50,
+    // a phone is too narrow for the whole hall: half the door, and the wall with the picture
+    tall: { position: [0.85, 1.54, 2.75], lookAt: [2.25, 1.25, 5.6], fov: 62 },
+  },
+  kitchen: {
+    zone: "kitchen",
+    room: "kitchen",
+    position: [0.95, 1.6, 3.0],
+    lookAt: [-0.85, 1.12, 5.5],
+    fov: 52,
+    tall: { position: [0.85, 1.6, 2.8], lookAt: [-0.2, 1.08, 5.5], fov: 66 },
   },
   den: {
     zone: "den",
@@ -48,10 +74,10 @@ export const VIEWS: Record<ViewId, View> = {
   bedroom: {
     zone: "bedroom",
     room: "bedroom",
-    position: [0.35, 4.5, 0.3],
-    lookAt: [-0.05, 3.95, -3.2],
+    position: [0.95, 4.5, 0.2],
+    lookAt: [-0.86, 3.9, -3.2],
     fov: 56,
-    tall: { lookAt: [0.12, 3.8, -3.2], fov: 64 },
+    tall: { lookAt: [0.2, 3.8, -3.2], fov: 66 },
   },
   // standing at a thing
   tv: { zone: "living", room: "living", position: [1.2, 1.42, 0], lookAt: [1.3, 1.25, -3.2], fov: 46, tall: { position: [1.1, 1.45, 0.15], lookAt: [1.3, 1.36, -3.2], fov: 62 } },
@@ -68,9 +94,13 @@ export const VIEWS: Record<ViewId, View> = {
   chess: { zone: "living", room: "living", position: [-0.2, 1.02, 0.12], lookAt: [-0.46, 0.42, -0.78], fov: 42 },
   watch: { zone: "living", room: "living", position: [-1.36, 1.22, 0.98], lookAt: [-1.64, 1.12, 0.4], fov: 34 },
   desk: { zone: "den", room: "den", position: [-0.5, 4.42, 5.1], lookAt: [-0.55, 3.95, 7.8], fov: 48, tall: { position: [-0.5, 4.42, 4.6], lookAt: [-0.55, 4.0, 7.8], fov: 68 } },
-  screens: { zone: "den", room: "den", position: [-0.52, 4.28, 6.5], lookAt: [-0.55, 4.04, 7.8], fov: 50, tall: { position: [-0.52, 4.3, 6.1] } },
+  // the one by the microphone, whole
+  screens: { zone: "den", room: "den", position: [-0.3, 4.3, 6.2], lookAt: [-0.07, 4.06, 7.5], fov: 54, tall: { position: [-0.32, 4.3, 5.95], fov: 66 } },
   gallery: { zone: "den", room: "den", position: [1.35, 4.45, 5.9], lookAt: [-2.4, 4.38, 6.02], fov: 54, tall: { fov: 68 } },
   bed: { zone: "bedroom", room: "bedroom", position: [-1.25, 4.5, -0.3], lookAt: [1.5, 3.6, -1.5], fov: 48 },
+  stand: { zone: "bedroom", room: "bedroom", position: [-0.3, 4.45, -0.35], lookAt: [-1.68, 3.78, -1.05], fov: 48 },
+  door: { zone: "entry", room: "entry", position: [1.3, 1.5, 3.5], lookAt: [1.74, 1.2, 5.7], fov: 50 },
+  pot: { zone: "kitchen", room: "kitchen", position: [0.1, 1.44, 3.4], lookAt: [-0.17, 1.0, 4.3], fov: 44 },
 };
 
 export function poseOf(id: ViewId, shape: "wide" | "tall"): Pose {
@@ -81,7 +111,9 @@ export function poseOf(id: ViewId, shape: "wide" | "tall"): Pose {
 }
 
 export const ROOMS: { id: RoomId; name: string; href: string; line: string }[] = [
+  { id: "entry", name: "Front door", href: "/#entry", line: "The front door. Say hello." },
   { id: "living", name: "Living room", href: "/", line: "Come in. This is what I read, play, study and build." },
+  { id: "kitchen", name: "Kitchen", href: "/#kitchen", line: "The kitchen. My parents have been over for fondue." },
   { id: "den", name: "Den", href: "/#den", line: "The den. What I do for work, what I’ve built, and where I’ve been." },
   { id: "bedroom", name: "Bedroom", href: "/#bedroom", line: "The bedroom. Only for sleep, and this is how much I get." },
 ];
@@ -91,7 +123,9 @@ export const LIBRARY = "/study";
 
 /** The room switcher, in order. */
 export const DOORS = [
+  { name: "Front door", href: "/#entry", room: "entry" },
   { name: "Living room", href: "/", room: "living" },
+  { name: "Kitchen", href: "/#kitchen", room: "kitchen" },
   { name: "Library", href: LIBRARY, room: "library" },
   { name: "Den", href: "/#den", room: "den" },
   { name: "Bedroom", href: "/#bedroom", room: "bedroom" },
@@ -110,7 +144,7 @@ export type Spot = {
 
 export const SPOTS: Spot[] = [
   { id: "tv", room: "living", object: "The TV", title: "Music", href: "/music", at: [1.3, 1.88, -3.1] },
-  { id: "library", room: "living", object: "The bookshelf", title: "Library", href: LIBRARY, at: [2.1, 1.3, -1.9] },
+  { id: "library", room: "living", object: "The bookshelf", title: "Library", href: LIBRARY, at: [2.1, 0.9, -1.9] },
   { id: "chess", room: "living", object: "The chessboard", title: "Life", href: "/life", at: [-0.4, 0.52, -0.82] },
   { id: "watch", room: "living", object: "The watch", title: "Things", href: "/life#things", at: [-1.62, 1.235, 0.42] },
   { id: "stairs", room: "living", object: "The den and bedroom", title: "Upstairs", href: "/#den", at: [1.5, 0.62, 0.1] },
@@ -118,13 +152,20 @@ export const SPOTS: Spot[] = [
   { id: "screens", room: "den", object: "The screens", title: "Projects", href: "/projects", at: [-0.55, 4.34, 7.5] },
   { id: "gallery", room: "den", object: "The photo wall", title: "Places", href: "/places", at: [-2.38, 4.3, 6.5] },
   { id: "bed", room: "bedroom", object: "The bed", title: "Sleep", href: "/now", at: [0.6, 3.74, -1.6] },
+  { id: "stand", room: "bedroom", object: "The suit stand", title: "Wardrobe", href: "/life#wardrobe", at: [-1.51, 4.22, -1.02] },
+  { id: "door", room: "entry", object: "The front door", title: "Contact", href: "/contact", at: [1.72, 1.36, 5.62] },
+  { id: "pot", room: "kitchen", object: "The fondue pot", title: "At home", href: "/life#home", at: [-0.17, 1.2, 4.3] },
 ];
+
+const HASH_ROOMS: Record<string, RoomId> = { "#entry": "entry", "#kitchen": "kitchen", "#den": "den", "#bedroom": "bedroom" };
+/** Parts of /life that are about a thing in the house; the rest is seen from the chessboard. */
+const LIFE_THINGS: Record<string, ViewId> = { "#things": "watch", "#home": "pot", "#wardrobe": "stand" };
 
 /** Which view a URL is seen from; null for pages outside the house. */
 export function viewFor(path: string, hash: string): ViewId | null {
   switch (path) {
     case "/":
-      return hash === "#den" ? "den" : hash === "#bedroom" ? "bedroom" : "living";
+      return HASH_ROOMS[hash] ?? "living";
     case "/music":
       return "tv";
     case "/books":
@@ -140,14 +181,20 @@ export function viewFor(path: string, hash: string): ViewId | null {
     case "/now":
       return "bed";
     case "/life":
-      return hash === "#things" ? "watch" : "chess";
+      return LIFE_THINGS[hash] ?? "chess";
+    case "/contact":
+      return "door";
     default:
       return null;
   }
 }
 
-/** The way from each zone to the one nearer the landing, in walking order. */
+/** The way from each zone to the one nearer the landing, in walking order. The
+    front of the house is reached between the stairs and the stools, so both
+    ways round pass the one clear spot at the end of the counter. */
 const TOWARD_LANDING: Partial<Record<Zone, { next: Zone; via: Vec3[] }>> = {
+  entry: { next: "living", via: [[0.95, 1.54, 2.7]] },
+  kitchen: { next: "living", via: [[0.7, 1.54, 2.75]] },
   living: { next: "landing", via: [[0.8, 1.54, -0.9], [1.72, 1.6, -1.15], [1.94, 1.74, -0.4], [1.94, 4.4, 3.1], [1.6, 4.5, 3.8]] },
   den: { next: "landing", via: [[0.95, 4.5, 4.45], [1.0, 4.5, 3.85]] },
   bedroom: { next: "landing", via: [[0.95, 4.5, 0.5], [0.95, 4.5, 3.2]] },

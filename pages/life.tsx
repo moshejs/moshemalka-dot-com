@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Page } from "@/components/site/Page";
 import { Icon } from "@/components/site/parts";
 import { LIFE } from "@/lib/life";
+import { useHash } from "@/lib/useHash";
 
 type Props = { year: number };
 
@@ -16,19 +17,30 @@ const section = (id: string) => {
   return s;
 };
 
-function Prose({ id }: { id: string }) {
+/** What the suit stand in the bedroom stands for, in his words: part of Things. */
+const WARDROBE = "a wardrobe that has lately turned Italian";
+
+function Part({ id }: { id: string }) {
   const s = section(id);
+  const hash = useHash();
+  const wardrobe = id === "things" && hash === "#wardrobe";
   return (
-    <>
+    <section id={id} aria-labelledby={`${id}-h`} data-asked={wardrobe || hash === `#${id}` || undefined}>
+      {id === "things" ? <span id="wardrobe" className="c-life__here" /> : null}
       <h2 id={`${id}-h`} className="c-h2">
         {s.title}
       </h2>
       <div className="c-life__text">
-        {s.paragraphs.map((p) => (
-          <p key={p}>{p}</p>
-        ))}
+        {s.paragraphs.map((p) => {
+          const [before, after] = wardrobe ? p.split(WARDROBE) : [];
+          return (
+            <p key={p}>
+              {after === undefined ? p : <>{before}<mark>{WARDROBE}</mark>{after}</>}
+            </p>
+          );
+        })}
       </div>
-    </>
+    </section>
   );
 }
 
@@ -43,18 +55,10 @@ export default function LifePage({ year }: Props) {
       year={year}
     >
       <div className="c-life">
-        <section id="roots" aria-labelledby="roots-h">
-          <Prose id="roots" />
-        </section>
-        <section id="faith" aria-labelledby="faith-h">
-          <Prose id="faith" />
-        </section>
-        <section id="home" aria-labelledby="home-h">
-          <Prose id="home" />
-        </section>
-        <section id="things" aria-labelledby="things-h">
-          <Prose id="things" />
-        </section>
+        <Part id="roots" />
+        <Part id="faith" />
+        <Part id="home" />
+        <Part id="things" />
       </div>
       <Link className="c-textlink" href="/places">
         Where I’ve been, in photos {Icon.arrow}

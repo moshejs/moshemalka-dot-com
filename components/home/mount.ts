@@ -1,5 +1,4 @@
 import {
-  CatmullRomCurve3,
   CustomToneMapping,
   type Group,
   HalfFloatType,
@@ -20,11 +19,13 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from "three";
+import { STILL_LIGHT, daylight, mixLight, shiftFor, type Daylight, type Phase } from "@/lib/daylight";
 import { handAngles, nyTime } from "@/lib/nyTime";
-import { SPOTS, VIEWS, poseOf, project, route, type Pose, type Vec3, type ViewId, type Zone } from "@/lib/house";
+import { FLOOR2, SPOTS, VIEWS, floorOf, poseOf, project, type Floor, type Pose, type Vec3, type ViewId } from "@/lib/house";
+import { plan, type Walk as Plan } from "@/lib/walk";
 import type { SpotifyState } from "@/lib/stats";
 import type { Shelved } from "@/lib/shelf";
-import { Baker, type Floor } from "./baked";
+import { Baker } from "./baked";
 import { Hand, type Volume } from "./hand";
 import { LAMPS, buildLive } from "./scene";
 import { makeTv } from "./tv";
@@ -34,8 +35,6 @@ ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.re
   "vec3 CustomToneMapping( vec3 color ) { return color; }",
   "vec3 CustomToneMapping( vec3 color ) { return saturate( pow( AgXToneMapping( color ), vec3( 1.22 ) ) * 1.1 ); }",
 );
-
-const floorOf = (z: Zone): Floor => (z === "living" ? "down" : "up");
 
 /** Screen space a page's panel covers, in pixels, so the view centres in the rest. */
 export type Cover = { right: number; bottom: number };
@@ -53,41 +52,33 @@ export type House = {
   point(b: Volume | null): void;
   /** What you are looking at and through, in the middle of the uncovered screen. */
   pose(): Pose;
+  /** Light the house as in one of the stills; resolves when it is drawn. */
+  light(phase: Phase): Promise<void>;
   /** The books on the shelf, which the library page brings with it, and the face
       to letter a cover in when there is no picture of one. */
   shelve(books: Shelved[], font: string): void;
   dispose(): void;
 };
 
-/** Heading and tilt: these interpolate through a turn, where vectors would cancel out. */
+/** Heading and tilt. */
 type Facing = { yaw: number; pitch: number };
 const facing = (from: Vector3, to: Vector3): Facing => {
   const d = to.clone().sub(from).normalize();
   return { yaw: Math.atan2(d.x, -d.z), pitch: Math.asin(MathUtils.clamp(d.y, -1, 1)) };
 };
-const turnTo = (a: number, b: number, t: number) => {
-  const d = MathUtils.euclideanModulo(b - a + Math.PI, Math.PI * 2) - Math.PI;
-  return a + d * t;
-};
-const blend = (a: Facing, b: Facing, t: number): Facing => ({
-  yaw: turnTo(a.yaw, b.yaw, t),
-  pitch: MathUtils.lerp(a.pitch, b.pitch, t),
-});
 const vec = (v: Vec3) => new Vector3(v[0], v[1], v[2]);
 
-type Walk = {
-  curve: CatmullRomCurve3;
-  far: boolean;
-  seconds: number;
-  t: number;
-  from: Facing & { fov: number } & Cover;
-  to: Facing & { fov: number; zone: Zone };
-  done: () => void;
-};
+type Walk = { plan: Plan; t: number; from: Cover; done: () => void };
+
+/** How long the light takes from the still's to the hour's own, in seconds. */
+const DAWNING = 2.4;
+/** The clock is on for this long before the TV turns to the music. */
+const CLOCK_FIRST = 1.4;
 
 /**
  * Draws the house into `host`. A frame is rendered only when something
- * changed: the view, the TV, or the watch, which moves once a second.
+ * changed: the view, the TV, the watch, which moves once a second, or the
+ * light, which moves once a minute.
  * `labels` are the links the page already placed; they follow the camera.
  */
 export function mountHouse(
@@ -98,7 +89,9 @@ export function mountHouse(
     start: ViewId;
     cover: Cover;
     poster: boolean;
-    onLost: () => void;
+    /** The light in the still that this takes over from. */
+    phase: Phase;
+    onLost: (why?: unknown) => void;
   },
 ): House {
   const { poster, labels } = opts;
@@ -118,14 +111,44 @@ export function mountHouse(
   host.appendChild(canvas);
 
   let dirty = true;
-  const tv = makeTv(opts.font, poster);
-  const { scene, down, up, watch } = buildLive({ tv: tv.map, onTexture: () => (dirty = true) });
+  const shift_ = shiftFor(window.location.search, Date.now());
+  const clock = () => new Date(Date.now() + shift_);
+  const tv = makeTv(opts.font, poster, clock);
+  const live = buildLive({ tv, onTexture: () => (dirty = true) });
+  const { scene, down, up, watch } = live;
   const groups = { down, up };
   const small = window.matchMedia("(max-width: 1099px), (pointer: coarse)").matches && !poster;
   const baker = new Baker(Math.min(8, renderer.capabilities.getMaxAnisotropy()), small);
   const pmrem = new PMREMGenerator(renderer);
-  const envs: WebGLRenderTarget[] = [];
+  const envs = new Set<WebGLRenderTarget>();
   let disposed = false;
+
+  /* ── The hour ── */
+  let hour: Daylight = STILL_LIGHT[opts.phase];
+  /** 0 to 1, from one light to the hour's own: from the still's once the house is
+      up, and from the light you left when you come back to it. */
+  let dawning = poster ? 1 : 0;
+  let before = hour;
+  const applyLight = (d: Daylight) => {
+    hour = d;
+    baker.setLight(d);
+    for (const f of ["down", "up"] as const) dimReflections(f);
+    dirty = true;
+    return live.setLight(d);
+  };
+  const target = () => (poster ? hour : daylight(clock()));
+  /** How far apart two lights are, 0 being the same. */
+  const apart = (a: Daylight, b: Daylight) =>
+    Math.abs(a.lampLevel - b.lampLevel) + Math.max(...a.skyColor.map((v, k) => Math.abs(v - b.skyColor[k]))) / 2;
+  /** The clock has moved on: a little, as it does each minute, or a long way,
+      where the page was hidden or the computer asleep. */
+  const catchUp = () => {
+    tv.draw();
+    if (dawning < 1) return; // on its way already, to whatever the hour is
+    if (apart(target(), hour) < 0.06) return void applyLight(target());
+    before = hour;
+    dawning = 0;
+  };
 
   // Setting a floor up is heavy, so it goes in short turns between which the
   // page can answer, and shaders compile off the main thread.
@@ -169,6 +192,7 @@ export function mountHouse(
       if (!(o instanceof Mesh || o instanceof Sprite)) return;
       for (const m of [o.material].flat() as (Material & { map?: Texture | null })[]) if (m.map?.image) pictures.add(m.map);
     });
+    for (const t of [...live.cityTextures(), ...tv.maps]) pictures.add(t);
     for (const t of [...pictures, ...baker.fresh()]) {
       if (disposed) return;
       renderer.initTexture(t);
@@ -181,7 +205,7 @@ export function mountHouse(
     // them doesn't build every shader again
     if (!blank) {
       const none = pmrem.fromScene(new Scene(), 0, 0.05, 60, { size: 256 });
-      envs.push(none);
+      envs.add(none);
       blank = none.texture;
       await breathe();
     }
@@ -226,34 +250,75 @@ export function mountHouse(
       if (disposed) return;
     }
     tiny.dispose();
+    surfaces[which] = lit;
+    await reflect(which);
+    if (disposed) return;
+    floor.visible = shown;
+    await compile(false);
+  };
 
-    // What polished things reflect: the room itself, seen from its middle.
-    // Upstairs is two rooms, and each piece reflects the one you are in.
-    const from = which === "down" ? [new Vector3(0, 1.3, -0.7)] : [new Vector3(0, 4.3, 5.9), new Vector3(-0.2, 4.3, -1.3)];
-    const made: Texture[] = [];
+  /* ── Reflections ── */
+  // What polished things reflect: the room itself, seen from its middle. Each
+  // floor is two rooms. Upstairs a piece reflects the one you are in; downstairs
+  // the front of the house keeps its own, since you see both at once.
+  const surfaces: Partial<Record<Floor, MeshStandardMaterial[]>> = {};
+  const taken: Partial<Record<Floor, { light: Daylight; envs: WebGLRenderTarget[] }>> = {};
+  const FRONT = /^(entry|kitchen)-/;
+  const strength = (d: Daylight) => 0.02 + d.lampLevel * 0.3 + Math.max(...d.skyColor) * 0.24;
+  /** Between takes they fade and brighten with the room. */
+  function dimReflections(which: Floor) {
+    const t = taken[which];
+    if (!t) return;
+    const k = strength(hour) / strength(t.light);
+    for (const m of surfaces[which]!) m.envMapIntensity = k;
+  }
+  async function reflect(which: Floor) {
+    const light = hour;
+    const from = which === "down" ? [new Vector3(0, 1.3, -0.7), new Vector3(0.9, 1.35, 4.1)] : [new Vector3(0, 4.3, 5.9), new Vector3(-0.2, 4.3, -1.3)];
+    const made: WebGLRenderTarget[] = [];
     for (const position of from) {
       const was = { down: down.visible, up: up.visible };
       down.visible = which === "down";
       up.visible = which === "up";
-      const env = pmrem.fromScene(scene, 0, 0.05, 60, { size: 256, position });
+      // the red balloon dog would be a stain on the black worktop
+      const loud = surfaces[which]!.filter((m) => m.name === "kitchen-gloss");
+      for (const m of loud) m.visible = false;
+      made.push(pmrem.fromScene(scene, 0, 0.05, 60, { size: 256, position }));
       down.visible = was.down;
       up.visible = was.up;
-      envs.push(env);
-      made.push(env.texture);
+      for (const m of loud) m.visible = true;
       await breathe();
-      if (disposed) return;
+      if (disposed) return made.forEach((e) => e.dispose());
     }
-    for (const m of lit) {
-      m.envMap = made[0];
-      if (made[1]) m.userData.rooms = made;
+    const old = taken[which]?.envs ?? [];
+    taken[which] = { light, envs: made };
+    made.forEach((e) => envs.add(e));
+    for (const m of surfaces[which]!) m.envMap = made[which === "down" ? (FRONT.test(m.name) ? 1 : 0) : Math.max(0, room2)].texture;
+    for (const e of old) {
+      envs.delete(e);
+      e.dispose();
     }
-    floor.visible = shown;
-    await compile(false);
+    dimReflections(which);
+    dirty = true;
+  }
+  let reflecting = false;
+  /** Take them again when the light has moved on, while nothing else is moving. */
+  const refresh = () => {
+    if (reflecting || walk || dawning < 1) return;
+    const which = (["down", "up"] as const).find((f) => {
+      const t = loaded[f] && taken[f]?.light;
+      if (!t) return false;
+      return apart(t, hour) > 0.08 || t.phase !== hour.phase;
+    });
+    if (!which) return;
+    reflecting = true;
+    void reflect(which).finally(() => (reflecting = false));
   };
   const loading: Partial<Record<Floor, Promise<void>>> = {};
   const loaded = { down: false, up: false };
   const load = (which: Floor) =>
-    (loading[which] ??= baker.floor(which, LAMPS[which]).then(async (g) => {
+    (loading[which] ??= Promise.all([baker.floor(which, LAMPS[which]), live.hungUp(which), applyLight(hour)]).then(async ([g]) => {
+      if (!disposed) void applyLight(hour); // its lampshades too
       if (!disposed) await prepare(which, g);
       if (disposed) return;
       loaded[which] = true;
@@ -265,9 +330,7 @@ export function mountHouse(
     const i = z > 2.3 ? 0 : 1;
     if (i === room2 || !loaded.up) return;
     room2 = i;
-    up.traverse((o) => {
-      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial && o.material.userData.rooms) o.material.envMap = o.material.userData.rooms[i];
-    });
+    for (const m of surfaces.up!) m.envMap = taken.up!.envs[i].texture;
   };
 
   const camera = new PerspectiveCamera(46, 1, 0.05, 60);
@@ -293,6 +356,21 @@ export function mountHouse(
     zone = VIEWS[view].zone;
     dirty = true;
   };
+  /** From here to the view, at the speed you already have. */
+  const setOut = (done: () => void) => {
+    const p = poseOf(view, shape());
+    const end = vec(p.position);
+    const from = { p: pos.toArray() as Vec3, yaw: face.yaw + turned, pitch: face.pitch, fov: camera.fov };
+    const to = { p: p.position, ...facing(end, vec(p.lookAt)), fov: p.fov };
+    const on = walk && walk.t < walk.plan.seconds ? walk : null;
+    turn = turned = 0;
+    walk = {
+      plan: plan(from, on ? on.plan.where(on.t) : { room: zone }, to, VIEWS[view].zone, on?.plan.speed(on.t)),
+      t: 0,
+      from: { ...shift },
+      done,
+    };
+  };
   const finish = () => {
     const done = walk?.done;
     walk = null;
@@ -306,18 +384,13 @@ export function mountHouse(
     h = host.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    if (!walk) settle();
+    // a phone turned over mid-walk ends up where its new shape stands
+    if (walk) setOut(walk.done);
+    else settle();
     dirty = true;
+    // resizing wipes the canvas, so it is drawn again before anyone sees it bare
+    if (ready) draw(0);
   };
-  const first = floorOf(zone);
-  load(first)
-    .then(() => load(first === "down" ? "up" : "down"))
-    .catch(() => !disposed && opts.onLost());
-  const ro = new ResizeObserver(resize);
-  ro.observe(host);
-  resize();
-  settle();
-
   /* Leaning with the pointer, a few centimetres each way. */
   let px = 0;
   let py = 0;
@@ -354,7 +427,11 @@ export function mountHouse(
   let last = performance.now();
   let raf = 0;
   let second = -1;
+  let minute = -1;
   let ready = false;
+  /** Seconds since the house took over from the still. */
+  let up_ = 0;
+  let song: SpotifyState | null = null;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -372,14 +449,34 @@ export function mountHouse(
       dirty = true;
     }
 
-    const t = nyTime();
-    if (Math.floor(t.s) !== second) {
-      if (!poster && second >= 0 && Math.floor(t.s) === 0) tv.draw();
-      second = Math.floor(t.s);
-      const a = handAngles({ ...t, s: second });
+    if (ready) {
+      up_ += dt;
+      if (dawning < 1) {
+        dawning = reduced.matches ? 1 : Math.min(1, dawning + dt / DAWNING);
+        void applyLight(mixLight(before, target(), MathUtils.smoothstep(dawning, 0, 1)));
+      }
+      if (song && up_ > CLOCK_FIRST) {
+        void tv.show(song);
+        song = null;
+      }
+      if (tv.step(dt, reduced.matches)) dirty = true;
+      refresh();
+    }
+
+    const told = clock();
+    if (Math.floor(told.getTime() / 1000) !== second) {
+      const t = nyTime(told);
+      // not only as the second hand passes twelve: that moment may have been slept through
+      const is = Math.floor(told.getTime() / 60_000);
+      if (!poster && is !== minute) {
+        if (minute >= 0) catchUp();
+        minute = is;
+      }
+      second = Math.floor(told.getTime() / 1000);
+      const a = handAngles({ ...t, s: Math.floor(t.s) });
       if (poster) watch.setHands(305, 61, 222);
       else watch.setHands(a.hour, a.minute, a.second);
-      if (zone === "living") dirty = true;
+      if (floorOf(zone) === "down") dirty = true;
     }
 
     if (!walk && (Math.abs(cover.right - shift.right) > 0.5 || Math.abs(cover.bottom - shift.bottom) > 0.5)) {
@@ -388,29 +485,26 @@ export function mountHouse(
       dirty = true;
     }
     if (walk) {
-      walk.t = Math.min(1, walk.t + dt / walk.seconds);
-      const e = MathUtils.smoothstep(walk.t, 0, 1);
-      walk.curve.getPointAt(e, pos);
-      if (walk.far) {
-        // look where you are going, then at what you came for
-        walk.curve.getPointAt(Math.min(1, e + 0.1), ahead);
-        const going = ahead.distanceToSquared(pos) > 1e-4 ? facing(pos, ahead) : walk.to;
-        going.pitch *= 0.55;
-        face = blend(blend(walk.from, going, MathUtils.smoothstep(e, 0, 0.16)), walk.to, MathUtils.smoothstep(e, 0.72, 0.97));
-      } else face = blend(walk.from, walk.to, e);
-      camera.fov = MathUtils.lerp(walk.from.fov, walk.to.fov, e);
+      walk.t = Math.min(walk.plan.seconds, walk.t + dt);
+      const is = walk.plan.at(walk.t);
+      pos.set(...is.p);
+      face = { yaw: is.yaw, pitch: is.pitch };
+      camera.fov = is.fov;
+      const e = walk.plan.progress(walk.t);
       shift = {
         right: MathUtils.lerp(walk.from.right, cover.right, e),
         bottom: MathUtils.lerp(walk.from.bottom, cover.bottom, e),
       };
-      if (e > 0.5) zone = walk.to.zone;
       dirty = true;
     }
-    if (!dirty || !loaded[floorOf(zone)]) return;
+    if (dirty && loaded[floorOf(zone)]) draw(dt);
+  };
+  function draw(dt: number) {
     dirty = false;
     // the other floor is only in sight on the stairs
-    down.visible = !!walk?.far || floorOf(zone) === "down";
-    up.visible = !!walk?.far || floorOf(zone) === "up";
+    const above = walk ? pos.y > FLOOR2 : floorOf(zone) === "up";
+    down.visible = !!walk?.plan.stairs || !above;
+    up.visible = !!walk?.plan.stairs || above;
     inRoom(pos.z);
 
     const yaw = face.yaw + turned;
@@ -445,11 +539,19 @@ export function mountHouse(
       ready = true;
       host.dataset.ready = "true";
     }
-    if (walk?.t === 1) {
-      finish();
+    if (walk && walk.t >= walk.plan.seconds) {
       settle(); // one more frame, which places the new room's labels
+      finish();
     }
-  };
+  }
+  const first = floorOf(zone);
+  load(first)
+    .then(() => load(first === "down" ? "up" : "down"))
+    .catch((e) => !disposed && opts.onLost(e));
+  const ro = new ResizeObserver(resize);
+  ro.observe(host);
+  resize();
+  settle();
   raf = requestAnimationFrame(frame);
 
   const onVisibility = () => {
@@ -467,41 +569,28 @@ export function mountHouse(
 
   return {
     goTo(id, next) {
-      finish();
-      const here = { ...face, yaw: face.yaw + turned, fov: camera.fov, ...shift };
-      turn = turned = 0;
+      const going = walk;
+      const wasUp = loaded[floorOf(zone)] && ready;
       view = id;
       cover = { ...next };
-      if (reduced.matches || poster) {
+      if (reduced.matches || poster || !wasUp || !loaded[floorOf(VIEWS[id].zone)]) {
+        // No walk: those who asked for less motion are simply there. Nor while
+        // the house, or that floor of it, is still on its way: its still stands
+        // in, and the house comes up behind it already in the right place.
+        finish();
+        turn = turned = 0;
         shift = { ...cover };
         settle();
+        if (!loaded[floorOf(zone)]) {
+          ready = false;
+          delete host.dataset.ready;
+          load(floorOf(zone)).catch((e) => !disposed && opts.onLost(e));
+        }
         return Promise.resolve();
       }
-      const dest = floorOf(VIEWS[id].zone);
-      if (!loaded[dest] || !loaded[floorOf(zone)]) {
-        // still arriving: wait for the rooms, then go, unless sent elsewhere meanwhile
-        return Promise.all([load("down"), load("up")]).then(
-          () => (view === id && !disposed ? this.goTo(id, next) : undefined),
-          () => undefined,
-        );
-      }
-      const p = poseOf(id, shape());
-      const end = vec(p.position);
-      const via = route(zone, VIEWS[id].zone).map(vec);
-      const points = [pos.clone(), ...via, end].filter((q, i, all) => !i || q.distanceTo(all[i - 1]) > 0.05);
-      if (points.length < 2) points.push(end.clone().add(new Vector3(0, 0.0001, 0)));
-      const curve = new CatmullRomCurve3(points, false, "centripetal");
-      const metres = curve.getLength();
       return new Promise((done) => {
-        walk = {
-          curve,
-          far: via.length > 1,
-          seconds: MathUtils.clamp(metres / 3.6, 0.9, 3.4),
-          t: 0,
-          from: here,
-          to: { ...facing(end, vec(p.lookAt)), fov: p.fov, zone: VIEWS[id].zone },
-          done,
-        };
+        setOut(done);
+        going?.done();
       });
     },
     cover(c) {
@@ -521,7 +610,13 @@ export function mountHouse(
     point: (b) => hand.point(b),
     pose: () => ({ position: at.toArray() as unknown as Vec3, lookAt: ahead.toArray() as unknown as Vec3, fov: camera.fov }),
     play(s) {
-      void tv.show(s).then(() => (dirty = true));
+      song = s;
+    },
+    async light(phase) {
+      await applyLight(STILL_LIGHT[phase]);
+      for (const f of ["down", "up"] as const) if (loaded[f]) await reflect(f);
+      dirty = true;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     },
     dispose() {
       disposed = true;
@@ -549,7 +644,8 @@ export function mountHouse(
         }
       });
       watch.dispose();
-      tv.map.dispose();
+      tv.dispose();
+      live.dispose();
       hand.dispose();
       baker.dispose();
       for (const e of envs) e.dispose();

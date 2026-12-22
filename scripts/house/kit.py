@@ -7,7 +7,12 @@ from mathutils import Vector, Matrix, noise
 
 ROOT = os.getcwd()
 ASSETS = ROOT + "/.house-assets"
-MATS = json.load(open(ROOT + "/scripts/house/materials.json"))
+# the shared surfaces, then each area's own, whose names start with its prefix
+MATS = {}
+for _f in ("materials", "materials/entrykitchen", "materials/living", "materials/den", "materials/bedroom"):
+    _new = json.load(open(f"{ROOT}/scripts/house/{_f}.json"))
+    assert not MATS.keys() & _new.keys(), f"{_f}.json renames {MATS.keys() & _new.keys()}"
+    MATS.update(_new)
 state = {"zone": "down"}
 rnd = random.Random(7)
 
@@ -357,7 +362,8 @@ def frame(w, h, at, rot=0, mat="black", depth=0.032, face=0.022, matt=0.0, mat_m
         put(box(w, face, depth, (0, sy * (h / 2 + face / 2), 0), mat, 0.002, seg=1))
     put(box(w, h, 0.008, (0, 0, -depth / 2 + 0.006), mat_mat))
 
-def light(kind, at, watts, color=(1, 0.78, 0.54), size=0.08, aim=None, size_y=None, spot=1.0):
+def light(kind, at, watts, color=(1, 0.78, 0.54), size=0.08, aim=None, size_y=None, spot=1.0, sky=False):
+    """A lamp, or with `sky` daylight: the two are baked apart, see bake.py."""
     l = bpy.data.lights.new("l", kind)
     l.energy, l.color = watts, color
     if kind == "AREA":
@@ -370,6 +376,7 @@ def light(kind, at, watts, color=(1, 0.78, 0.54), size=0.08, aim=None, size_y=No
     if kind == "SPOT":
         l.spot_size, l.spot_blend = spot, 0.9
     o = bpy.data.objects.new("light", l)
+    o["sky"] = sky
     o.location = P(*at)
     if aim:
         o.rotation_euler = (P(*aim) - o.location).to_track_quat("-Z", "Y").to_euler()

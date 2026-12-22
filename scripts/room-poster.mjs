@@ -1,48 +1,83 @@
-// Captures public/house/*.webp, the stills that stand in for the 3D house
-// before it loads and where WebGL is unavailable: each room wide and tall, and
-// each thing a page is seen from. Also writes the share cards.
+// Captures public/house/<view>[-tall]-<phase>.webp, the stills that stand in for
+// the 3D house before it loads and where WebGL is unavailable: every view, wide
+// and as a phone sees it, at dawn, by day, at dusk and by night. Also writes the
+// share cards, which are of the evening.
 // Usage: start the server, then `node scripts/room-poster.mjs [url]`.
-import { mkdirSync } from "node:fs";
+// ONLY=kitchen,pot,contact does just those stills and share cards; PHASES=day,night
+// just those hours. ASSETS=dir takes the house from there, to try a bake, and
+// OUT=dir puts the stills there instead.
+import { existsSync, mkdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
 
 const base = process.argv[2] ?? "http://localhost:3000";
-const ROOMS = { living: "/", den: "/#den", bedroom: "/#bedroom", library: "/study" };
+const ROOMS = { entry: "/#entry", living: "/", kitchen: "/#kitchen", den: "/#den", bedroom: "/#bedroom", library: "/study" };
 const THINGS = {
   tv: "/music", shelf: "/books", chess: "/life", watch: "/life#things",
-  desk: "/work", screens: "/projects", gallery: "/places", bed: "/now",
+  desk: "/work", screens: "/projects", gallery: "/places", bed: "/now", stand: "/life#wardrobe",
+  pot: "/life#home", door: "/contact",
 };
 // Rooms are wider than most screens, so `object-fit: cover` scales by height
 // and the labels, which are placed in frame heights, stay on their things.
 const shots = [
   ...Object.entries(ROOMS).flatMap(([n, p]) => [[n, p, 2400, 1000], [`${n}-tall`, p, 1099, 1100]]),
-  ...Object.entries(THINGS).map(([n, p]) => [n, p, 1300, 1000]),
+  ...Object.entries(THINGS).flatMap(([n, p]) => [[n, p, 1300, 1000], [`${n}-tall`, p, 799, 1000]]),
 ];
-mkdirSync("public/house", { recursive: true });
+const only = process.env.ONLY?.split(",");
+const wanted = (name) => !only || only.includes(name);
+const phases = process.env.PHASES?.split(",") ?? ["dawn", "day", "dusk", "night"];
+const out = process.env.OUT ?? "public/house";
+mkdirSync(out, { recursive: true });
 const angle = process.env.GPU ?? (process.platform === "darwin" ? "metal" : "swiftshader");
 const browser = await chromium.launch({
   args: ["--use-gl=angle", `--use-angle=${angle}`, "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
-for (const [name, path, width, height] of shots) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
-  page.on("pageerror", (e) => console.log("pageerror", e.message));
+const context = await browser.newContext({ deviceScaleFactor: 2 });
+if (process.env.ASSETS)
+  await context.route("**/house/*", (r) => {
+    const file = join(process.env.ASSETS, basename(new URL(r.request().url()).pathname));
+    return existsSync(file) ? r.fulfill({ path: file }) : r.continue();
+  });
+const size = { width: 1200, height: 630 };
+const newPage = async (viewport) => {
+  const page = await context.newPage();
+  await page.setViewportSize(viewport);
+  return page;
+};
+const poster = (path) => {
   const url = new URL(path, base);
-  url.searchParams.set("poster", "");
-  await page.goto(url.href, { waitUntil: "load" });
-  await page.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
-  await page.waitForTimeout(2500); // the framed pictures arrive after the first frame
-  const data = await page.evaluate(() => document.querySelector(".c-house__stage canvas").toDataURL("image/png"));
-  const info = await sharp(Buffer.from(data.split(",")[1], "base64"))
-    .resize(name.endsWith("-tall") ? 1100 : width, height, { fit: "fill" })
-    .webp({ quality: 78 })
-    .toFile(`public/house/${name}.webp`);
-  console.log(`public/house/${name}.webp ${info.width}x${info.height} ${(info.size / 1024).toFixed(1)} KB`);
+  url.searchParams.set("poster", "dusk");
+  return url.href;
+};
+const take = async ([name, path, width, height]) => {
+  const page = await newPage({ width, height });
+  page.on("pageerror", (e) => console.log("pageerror", e.message));
+  await page.goto(poster(path), { waitUntil: "load" });
+  await page.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 120_000 });
+  for (const phase of phases) {
+    const data = await page.evaluate(async (p) => {
+      await window.__house.light(p);
+      return document.querySelector(".c-house__stage canvas").toDataURL("image/png");
+    }, phase);
+    const file = `${out}/${name}-${phase}.webp`;
+    const info = await sharp(Buffer.from(data.split(",")[1], "base64"))
+      .resize(name.endsWith("-tall") ? Math.round(width / 100) * 100 : width, height, { fit: "fill" })
+      .webp({ quality: 78 })
+      .toFile(file);
+    console.log(`${file} ${info.width}x${info.height} ${(info.size / 1024).toFixed(1)} KB`);
+  }
   await page.close();
-}
+};
+const left = shots.filter(([name]) => wanted(name.replace(/-tall$/, "")));
+await Promise.all([1, 2, 3].map(async () => {
+  while (left.length) await take(left.shift());
+}));
 // The share cards: the living room with the name over it, as a visitor sees it, and the shelf.
 for (const [path, file] of [["/", "og-image"], ["/study", "og-library"]]) {
-  const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
-  await card.goto(new URL(`${path}?poster`, base).href, { waitUntil: "load" });
+  if (process.env.OUT || !wanted(file)) continue;
+  const card = await newPage(size);
+  await card.goto(poster(path), { waitUntil: "load" });
   await card.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
   await card.addStyleTag({ content: ".c-rooms,.c-home__spots,.c-home__hint,.c-library__ways{display:none!important}" });
   await card.waitForTimeout(2500);
@@ -52,8 +87,9 @@ for (const [path, file] of [["/", "og-image"], ["/study", "og-library"]]) {
 // Every other page: its thing on the left, its title and first line on the right.
 mkdirSync("public/og", { recursive: true });
 for (const [thing, path] of Object.entries(THINGS).filter(([, p]) => !p.includes("#"))) {
-  const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
-  await card.goto(new URL(`${path}?poster`, base).href, { waitUntil: "load" });
+  if (process.env.OUT || !wanted(path.slice(1))) continue;
+  const card = await newPage(size);
+  await card.goto(poster(path), { waitUntil: "load" });
   await card.waitForSelector('.c-house__stage[data-ready="true"]', { timeout: 60_000 });
   await card.addStyleTag({
     content: `.c-rooms, .c-page > :not(.c-nowpage__head) { display: none !important }
@@ -74,7 +110,7 @@ for (const [thing, path] of Object.entries(THINGS).filter(([, p]) => !p.includes
     const { left } = document.querySelector(".c-page").getBoundingClientRect();
     still.style.cssText = `position:fixed;inset:0 auto auto 0;width:${left}px;height:100vh;object-fit:cover;z-index:99`;
     document.body.append(still);
-  }, `/house/${thing}.webp`);
+  }, `/house/${thing}-dusk.webp`);
   const og = await sharp(await card.screenshot()).resize(1200, 630).jpeg({ quality: 84, mozjpeg: true }).toFile(`public/og${path}.jpg`);
   console.log(`public/og${path}.jpg ${(og.size / 1024).toFixed(1)} KB`);
   await card.close();
