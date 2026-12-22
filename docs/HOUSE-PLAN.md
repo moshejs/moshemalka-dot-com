@@ -41,7 +41,7 @@ kitchen has a 1.2 m aisle and the front door a 2.2 m view. Nothing upstairs move
          sofa         |                                  |
  z -0.5  .............|..................................| foot of the stairs
  z  0.2  cabinet      |                                  | stairs, going up
-         (watch)      |                                  | towards +z
+                      |                                  | towards +z
  z  1.7  .............|..................................|
          monstera     |      living camera (0.1, 3.3)    |
  z  3.35 .............|..................................| end of the stairs
@@ -123,7 +123,7 @@ x 0.8 to 2.1 for z 3.4 to 5.6.
 | TV console | unchanged: 1.2, z -2.96, top 0.476 | slatted walnut; pink orchid, books, a puzzle cube |
 | TV, portrait, sea-cave picture | unchanged | the TV picture is live |
 | Monstera in a wicker basket | -0.03, 0, -2.8 | coir poles; between the curtain and the console, where it is seen |
-| Cabinet with the watch on top | unchanged, top 0.9975 | the watch is live at -1.64, 0.4: keep 0.15 round it clear |
+| Slatted cabinet | unchanged, top 0.9975 | nothing on it |
 | Bookcase | unchanged | `data/shelf.json` and the library page depend on it |
 | Arc lamp | unchanged | it lights the table |
 | Oak banister | foot of the stairs, x 1.52, z -0.55, and the hall rail x 1.46 | photo 11: ball-topped newel, turned balusters, warm oak |
@@ -151,12 +151,12 @@ x 0.8 to 2.1 for z 3.4 to 5.6.
 
 | Object | Place | Notes |
 |---|---|---|
-| Bed | unchanged: 1.28, -1.5 | navy quilt, white skirt, grey honeycomb throw |
+| Bed | unchanged: 1.28, -1.5 | navy quilt, white skirt, nothing on it |
 | Bedside tables and lamps | unchanged | white; square cream shades |
 | White dresser | against x -2.4, z -2.5 to -1.2, 0.48 deep, 0.86 high (was centred on z -1.35) | flat fronts, no handles; travel clock and plain bottles, no labels |
 | TV | over it: x -2.36, F+1.55, z -1.85, 1.23 x 0.7, tilted down | off; replaces the round mirror |
 | **Suit stand** (spot) | -1.51, F, -1.02 | round marble and wood base, dark post, two jackets, tray on top at about F+1.18. Within 0.24 of its post |
-| Second dresser | against z -3.2, x 0.05 to 1.55, 0.4 deep, 0.78 high | snake plant in a ribbed white pot; replaces the big leafy plant |
+| Second dresser | against z -3.2, x 0.05 to 1.55, 0.4 deep, 0.78 high | snake plant in a ribbed white pot. The watch (spot) is live on it at 0.62, -2.95: keep 0.15 round it clear |
 | Three sea prints | y F+1.5, x 0.42, 0.8, 1.18 on z -3.2, 0.34 square, white frames, wide mounts | cut from the owner's own Punta Cana photograph |
 | Rug | 2.2 x 2.74 at -0.77, -1.25 | cream pile, raised concentric arcs: model the ridges |
 | Curtains, balcony | charcoal with a fine white line; an egg chair hangs outside at -1.43, -3.96 |

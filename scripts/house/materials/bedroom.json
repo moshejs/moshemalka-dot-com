@@ -1,6 +1,5 @@
 {
   "bed-quilt": {"set": "bed-quilt", "tile": 1.0, "color": "#1d2643", "map": false, "nor": 1, "rough": 0.88},
-  "bed-throw": {"set": "bed-waffle", "tile": 0.2, "color": "#d9d3ca", "map": true, "nor": 0.7, "rough": 1, "double": true},
   "bed-curtain": {"set": "linen", "diff": "bed-curtain", "tile": 0.8, "color": "#efe6de", "nor": 0.5, "rough": 0.9, "double": true},
   "bed-white": {"color": "#ece7de", "rough": 0.38},
   "bed-navy": {"set": "linen", "tile": 0.22, "color": "#28314c", "map": true, "nor": 0.35, "rough": 0.95, "double": true},

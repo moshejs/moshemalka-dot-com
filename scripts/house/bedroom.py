@@ -107,51 +107,10 @@ def bed():
              cushion(0.44, 0.2, 0.7, (X - 0.42, F + 0.61, BZ + 0.4), "linen", 0.08, 0.05, welt=False, seed=2),
              box(5, 0.02, 4, (0, F - 0.005, BZ), "floor")]
     quilt = drape(2.36, 2.46, (BX - 0.12, F + 0.8, BZ), "bed-quilt", under, 90, 0.024, 0.02, stiff=12, relax=3, slack=0.05)
-    # rolls under the throw push it into folds as it lands
-    c, s = math.cos(0.45), math.sin(0.45)
-    rolls = [tube([(0.66 + c * a - s * b * k, F + 0.6 + h, BZ + 0.12 + s * a + c * b * k) for k in (-1, 1)], r, "linen", 8)
-             for a, b, h, r in ((-0.24, 0.3, 0.0, 0.03), (-0.1, 0.36, 0.01, 0.045), (0.05, 0.24, 0.0, 0.028), (0.2, 0.34, 0.01, 0.04))]
-    throw = drape(1.12, 0.86, (0.66, F + 0.78, BZ + 0.12), "bed-throw", [quilt, *under, *rolls], 80, 0.02, 0.012, stiff=1, relax=1, slack=0.12, rot=-0.45)
-    under += rolls
     for o in under:
         bpy.data.objects.remove(o)
-    settle(throw, quilt)
-    y = top_of(quilt).ray_cast(P(1.02, F + 1.2, BZ - 0.36), Vector((0, 0, -1)))[0].z
-    thin(quilt, 0.45); thin(throw, 0.6)
+    thin(quilt, 0.45)
     skirt(BX - 1.045, X - 0.1, BZ - 0.835, BZ + 0.835, F + 0.012, F + 0.44)
-    bee((1.02, y + 0.063, BZ - 0.36), 0.75)  # sunk in a little
-
-def top_of(ob):
-    """Something to drop a line onto, to find where a surface is."""
-    from mathutils.bvhtree import BVHTree
-    dg = bpy.context.evaluated_depsgraph_get()
-    dg.update()
-    me = ob.evaluated_get(dg).data
-    return BVHTree.FromPolygons([ob.matrix_world @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
-
-def settle(cloth, onto):
-    """The rolls are gone: lets the edges down, and the folds a little."""
-    tree = top_of(onto)
-    bm = bmesh.new()
-    bm.from_mesh(cloth.data)
-    ring = {v for v in bm.verts if v.is_boundary}
-    far, seen, k = {v: 0 for v in ring}, set(ring), 0
-    while ring:  # how many threads in from the edge
-        k += 1
-        ring = {e.other_vert(v) for v in ring for e in v.link_edges} - seen
-        seen |= ring
-        far.update((v, k) for v in ring)
-    W = cloth.matrix_world
-    inv = W.inverted()
-    for v in bm.verts:
-        p = W @ v.co
-        hit = tree.ray_cast(p + Vector((0, 0, 0.3)), Vector((0, 0, -1)))[0]
-        if hit:
-            h = max(0.0, p.z - hit.z - 0.008)
-            p.z = hit.z + 0.008 + h * (0.12 + 0.6 * S3(clamp(far[v] / 9)))
-            v.co = inv @ p
-    bm.to_mesh(cloth.data)
-    bm.free()
 
 def skirt(x0, x1, z0, z1, y0, y1):
     """White cotton to the floor, on the three sides that show."""
@@ -174,27 +133,6 @@ def skirt(x0, x1, z0, z1, y0, y1):
             row.append((x - nx * off, -(z - nz * off), y1 + (y0 - y1) * v))
         rows.append(row)
     sheet(rows[::-1], "bed-white", "skirt")  # this way round it faces out
-
-def bee(at, rot):
-    """A round plush bee lying on its front."""
-    n, m, rows = 20, 28, []
-    for j in range(n + 1):
-        t = j / n * math.pi
-        rr = math.sin(t) ** 0.82
-        row = []
-        for i in range(m):
-            a = i / m * math.tau
-            x, z = math.cos(a) * rr, math.sin(a) * rr
-            z = math.copysign(abs(z) ** 0.9, z)
-            s = noise.noise(Vector((x * 2, z * 2, t * 1.5))) * 0.008
-            row.append((x * (0.155 + s), -math.cos(t) * 0.19, z * (0.095 if z > 0 else 0.075) + 0.012 * math.sin(t)))
-        rows.append(row)
-    M = place(at, rot)
-    # across the sheet is once round, starting at the side; down it is tail to face
-    sheet(rows, "bed-print", "bee", M, uv=lambda a, b: (0.5 + 0.5 * (0.004 + 0.992 * a), 1 - 0.5 * (0.004 + 0.992 * b)), closed=True, smooth=180).modifiers.clear()
-    for s in (-1, 1):
-        w = [[(s * (0.142 + 0.05 * math.sin(t) ** 0.7 * math.cos(a) * 1.1 + 0.03), 0.02 + 0.045 * math.sin(t) * math.sin(a), 0.045 + 0.016 * math.cos(t)) for a in np.linspace(0, math.tau, 22, endpoint=False)] for t in np.linspace(0.01, math.pi - 0.01, 10)]
-        swatch(sheet(w, "bed-print", "bee", M, closed=True, smooth=180), CREAM)
 
 def bedside(x, z):
     drawers(0.34, 0.48, 0.38, (x + 0.05, F, z), -math.pi / 2, 1)

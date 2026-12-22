@@ -1,6 +1,6 @@
 // Draws the living room's and the hall's own surfaces, all invented here:
 //   living-print  one sheet: cushion, basket, coir, petals, colours, puzzle cube,
-//                 the crown canvas, lamp glass, bamboo, tissue box
+//                 the crown canvas, lamp glass, bamboo
 //   living-weave  the sofa's heathered grey cloth, which repeats
 //   living-leaf   two monstera leaves with cream flecks, tip up
 // living_kit.py knows where each part of the sheet is.
@@ -76,11 +76,6 @@ const print = await draw(() => {
   // split bamboo
   inside(256, 768, 256, 256, () => {
     for (let x = 0; x < 256; x += 12) { const k = r(); g.fillStyle = `rgb(${196 + k * 26},${152 + k * 26},${98 + k * 24})`; g.fillRect(x, 0, 12, 256); g.fillStyle = "rgba(84,52,24,.65)"; g.fillRect(x, 0, 1.6, 256); const n = r() * 256; g.fillStyle = "rgba(110,70,34,.4)"; g.fillRect(x, n, 12, 2); for (let i = 0; i < 5; i++) { g.fillStyle = "rgba(120,80,40,.16)"; g.fillRect(x + 2 + r() * 9, 0, 1, 256); } }
-  });
-  // the tissue box: green water, lighter toward the bottom
-  inside(512, 768, 128, 256, () => {
-    const m = g.createLinearGradient(0, 0, 0, 256); m.addColorStop(0, "#2f7d74"); m.addColorStop(.6, "#4f9488"); m.addColorStop(.93, "#74ab9d"); m.addColorStop(1, "#3f7d73"); g.fillStyle = m; g.fillRect(0, 0, 128, 256);
-    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(235,246,238,${r() * .3})`; g.lineWidth = 1 + r() * 4; const y = r() * 256; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(40, y - 10, 80, y + 10, 128, y - 3); g.stroke(); }
   });
   return c.toDataURL("image/png");
 });

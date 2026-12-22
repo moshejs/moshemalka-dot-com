@@ -1,6 +1,8 @@
 # Progress: the house as his real apartment
 
-Branch `house/real-apartment`, in review as a pull request; not deployed.
+Merged and live since 2026-12-21 (pull request 57). A follow-up on branch
+`house/tidy-rooms` takes out the tissue box, the throw, the bee pillow and the
+fondue lines, and moves the watch to the dresser by the bed.
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
 
@@ -32,7 +34,6 @@ four on all ten pages. Mobile: 100 in all but performance, which is 100 on `/` a
 
 ## Next
 
-- Owner: look at the rooms on the preview, then merge; check production after.
 - The MOSHE painting hangs at the owner's request; it is another artist's work, with
   a small illegible signature.
 - Not tried: a real phone, a window wider than 1440 px, waking a real laptop (a

@@ -28,7 +28,6 @@ export const LIFE: LifeSection[] = [
     title: "At home",
     paragraphs: [
       "I got my own place this year and I’m never going back. Every room has one job: the office is for work and the bedroom is only for sleep. There’s a Murphy bed in the living room for friends, and the TV is hacked to be a sunrise alarm clock that shows lyrics.",
-      "My parents have been over for fondue. My mom’s review was “can’t believe a man lives here.”",
     ],
   },
   {
