@@ -1,5 +1,5 @@
 // Draws the bedroom's own surfaces: the quilting, the honeycomb throw, the
-// curtain's line, and one sheet of small things (clock face, marble, bee, leaf).
+// curtain's line, and one sheet of small things (clock face, marble, leaf).
 // The three sea prints are cut from the owner's own photograph in public/places.
 import { chromium } from "playwright";
 import sharp from "sharp";
@@ -43,16 +43,6 @@ await save(normals(1024, (u, v) => {
   return 30 * Math.pow(Math.sin(s * Math.PI / 2), 0.5) + pucker + 0.7 * Math.sin((u * 3 + v * 5) * T + 2 * Math.sin(u * T * 2));
 }), "bed-quilt-nor");
 await save(grey(256, () => 0.94), "bed-quilt-rough");
-
-// the throw: offset rows of soft knots with a dark hollow between them
-const knot = (u, v) => {
-  const N = 12, row = Math.floor(v * N);
-  const x = (u * N + (row % 2) * 0.5) % 1 - 0.5, y = (v * N) % 1 - 0.5;
-  return Math.max(0, 1 - (Math.abs(x * 1.9) ** 2.6 + Math.abs(y * 1.9) ** 2.6)) ** 0.5;
-};
-await save(normals(512, (u, v) => 9 * knot(u, v)), "bed-waffle-nor");
-await save(grey(512, (u, v) => 0.66 + 0.32 * knot(u, v)), "bed-waffle-diff");
-await save(grey(128, () => 1), "bed-waffle-rough");
 
 // the rug: cream wool, darker down in the grooves. The fans are bedroom.py's.
 {
@@ -104,17 +94,6 @@ await save(await draw(() => {
   clip(256, 0, 256, 256, () => {
     g.fillStyle = "#1b1a1a"; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 26; i++) { let x = r() * 256, y = r() * 256, a = r() * 7; g.strokeStyle = `rgba(226,220,208,${.12 + r() * .6})`; g.lineWidth = .5 + r() * 2.2; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 16; k++) { a += (r() - .5) * 1.5; x += Math.cos(a) * 11; y += Math.sin(a) * 11; g.lineTo(x, y); } g.stroke(); }
-  });
-  // the bee, unrolled: across is round its long axis, down is tail to face
-  clip(512, 0, 512, 512, () => {
-    g.fillStyle = "#efcf55"; g.fillRect(0, 0, 512, 512);
-    g.fillStyle = "#efe3bd"; g.fillRect(0, 60, 512, 190);
-    g.fillStyle = "#1d1a18";
-    for (let k = 0; k < 5; k++) { const y0 = 66 + k * 37; g.beginPath(); for (let x = 0; x <= 512; x += 8) g.lineTo(x, y0 + 7 * Math.sin(x / 512 * Math.PI * 6 + k * 1.7)); for (let x = 512; x >= 0; x -= 8) g.lineTo(x, y0 + 19 + 7 * Math.sin(x / 512 * Math.PI * 6 + k * 1.7 + .7) + 4 * Math.sin(x / 512 * Math.PI * 10)); g.fill(); }
-    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() > .5 ? "255,250,220" : "90,60,10"},.07)`; g.fillRect(r() * 512, r() * 512, 3, 3); }
-    // eyes and a small smile, on the upper side
-    g.fillStyle = "#1d1a18"; for (const x of [80, 176]) { g.beginPath(); g.ellipse(x, 400, 13, 9, 0, 0, 7); g.fill(); }
-    g.strokeStyle = "#1d1a18"; g.lineWidth = 4; g.beginPath(); g.arc(128, 404, 14, .3, Math.PI - .3); g.stroke();
   });
   // a snake plant's leaf, tip at the top
   clip(0, 256, 128, 512, () => {

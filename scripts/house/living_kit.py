@@ -7,7 +7,7 @@ from common import *
 SHEET = {
     "cushion": (0, 0, 512, 512), "basket": (512, 0, 512, 256), "coir": (512, 256, 512, 128), "petal": (0, 512, 256, 256),
     "cube0": (256, 640, 128, 128), "cube1": (384, 640, 128, 128), "cube2": (512, 640, 128, 128),
-    "crown": (736, 512, 288, 384), "glass": (0, 768, 256, 256), "bamboo": (256, 768, 256, 256), "tissue": (512, 768, 128, 256),
+    "crown": (736, 512, 288, 384), "glass": (0, 768, 256, 256), "bamboo": (256, 768, 256, 256),
 }
 SWATCH = ("red", "ink", "blue", "white", "yellow", "plum", "stem", "soil", "steel", "leaf", "straw", "bone")
 for _i, _n in enumerate(SWATCH):

@@ -476,7 +476,7 @@ export function mountHouse(
       const a = handAngles({ ...t, s: Math.floor(t.s) });
       if (poster) watch.setHands(305, 61, 222);
       else watch.setHands(a.hour, a.minute, a.second);
-      if (floorOf(zone) === "down") dirty = true;
+      if (zone === "bedroom") dirty = true;
     }
 
     if (!walk && (Math.abs(cover.right - shift.right) > 0.5 || Math.abs(cover.bottom - shift.bottom) > 0.5)) {

@@ -343,23 +343,6 @@ def tables():
                 a = aim + math.radians(s) + k * 0.036 / R
                 y0, y1 = ground + 0.008, top - 0.02
                 cyl(0.0045, y1 - y0, ring(rf, (y0 + y1) / 2, a), "brass", 10)
-    # a box of tissues on the small one
-    tx, tz, a, y = small[0] + 0.05, small[1] - 0.04, 0.115, 0.33
-    paint(box(a, 0.125, a, (tx, y + 0.0625, tz), "living-print", 0.002, 0.35, 1, "vc"), "tissue")
-    for i in range(3):
-        w = i * 2.1 + 0.4
-        verts, uvs = [], []
-        for j in range(9):
-            t = j / 8
-            for k in range(9):
-                q = 2 * k / 8 - 1
-                fold = 0.012 * math.sin(q * 7 + i * 2) * (0.3 + t)
-                rad = q * (0.018 + 0.05 * t ** 0.8) * (1 - 0.25 * t * t)
-                lift = 0.124 + 0.075 * t * (1 - 0.35 * abs(q) ** 1.6) + 0.006 * math.sin(q * 5 + i)* t
-                out = fold + 0.028 * t * t * (1 if i else -0.4)
-                verts.append((tx + rad * math.cos(w) - out * math.sin(w), y + lift, tz + rad * math.sin(w) + out * math.cos(w)))
-                uvs.append(inr(rect("white"), k / 8, t))
-        shape(verts, grid(8, 8), uvs, "living-print", name="tissue")
 
 def hangings():
     """Grey curtains with a white sheer inside each, in place of the shell's."""

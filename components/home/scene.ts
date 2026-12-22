@@ -171,24 +171,31 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   glow([0.1, F + 2.17, 5.75], 1.1, 0.16, up);
   for (const z of [-0.35, -2.65]) glow([X - 0.4, F + 0.76, z], 0.8, 0.2, up);
 
-  /* ── The watch on its stand: the site's own model, unaltered ── */
+  /* ── The watch on its stand, on the dresser by the bed: the site's own model, unaltered ── */
   const watch: Watch = buildWatch(8);
   const holder = new Group();
-  holder.position.set(-1.64, 0.9975, 0.4);
-  holder.rotation.y = 0.5;
-  const post = new Mesh(new RoundedBoxGeometry(0.07, 0.1, 0.04, 4, 0.012), new MeshStandardMaterial({ color: "#5a3a26", roughness: 0.5 }));
-  post.position.set(0, 0.075, -0.012);
+  holder.position.set(0.62, F + 0.78, -2.95);
+  holder.rotation.y = 0.25;
+  const wood = new MeshStandardMaterial({ color: "#5a3a26", roughness: 0.5 });
+  const post = new Mesh(new RoundedBoxGeometry(0.07, 0.12, 0.04, 4, 0.012), wood);
+  post.position.set(0, 0.067, -0.014);
   post.rotation.x = -0.2;
+  const foot = new Mesh(new RoundedBoxGeometry(0.13, 0.014, 0.12, 4, 0.006), wood);
+  foot.position.set(0, 0.007, 0.012);
+  // the bake doesn't know about it, so it brings its own shade
+  const shade = new Mesh(new PlaneGeometry(0.3, 0.28), new MeshBasicMaterial({ color: "#000000", map: glowMap, transparent: true, opacity: 0.75, depthWrite: false }));
+  shade.rotation.x = -Math.PI / 2;
+  shade.position.set(0, 0.0015, 0.008);
   watch.group.scale.setScalar(0.047);
   watch.group.position.set(0, 0.125, 0.022);
   watch.group.rotation.x = -0.2;
-  holder.add(post, watch.group);
-  down.add(holder);
+  holder.add(shade, foot, post, watch.group);
+  up.add(holder);
   // This reaches only the watch: the rooms carry their own light. It hangs in
-  // the scene, not downstairs, because shaders are built for a number of lights
+  // the scene, not upstairs, because shaders are built for a number of lights
   // and hiding a floor would build them all again.
   const key = new PointLight("#ffd9b0", 1.6, 3, 1.6);
-  key.position.set(-1.2, 1.75, 1.15);
+  key.position.set(1.0, F + 1.53, -2.2);
   scene.add(key);
 
   const LAMPLIGHT = new Color("#ffd9b0");

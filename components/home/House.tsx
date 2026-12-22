@@ -34,7 +34,7 @@ const ALT: Record<RoomId, string> = {
   living:
     "A living room: a grey reclining sofa under a framed photograph of a sea cave, a chessboard on a round table, a wall of books, a TV, stairs going up, and a city past the balcony",
   den: "A den: a painting of the name Moshe over a desk with two screens of code, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
-  bedroom: "A bedroom: a bed between two lamps, a white dresser, a stand with two suit jackets, and a balcony over the city",
+  bedroom: "A bedroom: a bed between two lamps, a white dresser with a watch on it, a stand with two suit jackets, and a balcony over the city",
 };
 
 /** Whether the page has come alive: until then the picture is the page's own. */
