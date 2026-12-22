@@ -35,9 +35,7 @@ for (const [name, [id, size]] of Object.entries(SETS)) {
 
 // The scanned models' own maps, small: each is one object in a room.
 const MODELS = {
-  potted_plant_01: 1024, potted_plant_02: 1024, potted_plant_04: 512, chess_set: 1024, mid_century_lounge_chair: 1024,
-  modern_arm_chair_01: 1024, modern_wooden_cabinet: 1024, desk_lamp_arm_01: 1024, ceramic_vase_01: 512,
-  side_table_01: 1024, pot_enamel_01: 1024, brass_candleholders: 512, hanging_picture_frame_01: 512,
+  potted_plant_04: 512, chess_set: 1024, ceramic_vase_01: 512, pot_enamel_01: 1024, brass_candleholders: 512,
 };
 for (const [id, size] of Object.entries(MODELS))
   for (const f of readdirSync(`${A}/${id}/textures`)) {

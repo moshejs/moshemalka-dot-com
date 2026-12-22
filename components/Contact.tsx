@@ -1,5 +1,9 @@
 import { EMAIL, GITHUB, Icon, LINKEDIN, STUDIO } from "@/components/site/parts";
 
+/** What to write about, in the owner's words. */
+export const CONTACT_LINE =
+  "Open to software engineering and engineering leadership roles that touch scale, capital, or AI, ideally all three. Or write about the software you need built.";
+
 export function Contact() {
   return (
     <section className="c-section c-close" aria-labelledby="close-h">
@@ -7,10 +11,7 @@ export function Contact() {
         <h2 id="close-h" className="c-h2 c-close__title">
           Get in touch
         </h2>
-        <p className="c-close__text">
-          Open to software engineering and engineering leadership roles that touch scale, capital, or AI, ideally all
-          three. Or write about the software you need built.
-        </p>
+        <p className="c-close__text">{CONTACT_LINE}</p>
         <div className="c-ctas">
           <a className="c-btn c-btn--primary" href={`mailto:${EMAIL}`}>
             Email me

@@ -172,7 +172,9 @@ export default function LibraryPage({ library, source }: Props) {
               ? "A sample shelf. The real library isn’t published yet."
               : `${library.books.length} books, shelved by subject. Take one down.`}
           </p>
-          <p className="c-home__hint">Drag to see the rest of the shelf.</p>
+          <div className="c-home__hint" data-nosnippet="">
+            Drag to see the rest of the shelf.
+          </div>
           <p className="c-library__ways">
             <button type="button" onClick={any}>
               Pick one for me

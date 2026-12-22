@@ -1,15 +1,27 @@
-"""Bakes the light and writes what the site loads:
-  public/house/<zone>.bin   gzipped, quantised geometry, grouped by material
-  public/house/<zone>-light.webp   the light falling on walls, floors, furniture
-Dense or curved things carry their light per vertex instead."""
-import gzip, json, math, os, subprocess, time
-import bpy
+"""Bakes the light and writes what the site loads. There are two layers, baked
+apart so the site can mix them by the time of day (docs/HOUSE-PLAN.md):
+  lamps  everything artificial, at evening strength
+  sky    white daylight through the doors and the window, every lamp off
+Files, <zone> being down or up:
+  public/house/<zone>.bin          gzipped, quantised geometry, by material
+  public/house/<zone>-light.webp   lamps, on walls, floors and furniture
+  public/house/<zone>-sky.webp     sky, on the same UVs
+Dense or curved things carry both layers per vertex in the .bin instead.
+A quick bake is the same thing, rough, into .house-assets/quick/."""
+import gzip, json, math, os, random, subprocess, time
+import bpy, bmesh
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+import rooms
+from common import BACK, BACK2, F, FRONT, MATS, X
 
-SIZE = 4096
-CEIL = {"down": 5.0, "up": 5.0}  # brightest light kept; the rest clips
+CEIL = 2.0  # brightest light kept, in every file; CEIL in light.mjs
+KNEE = 1.2  # above this it is eased towards CEIL, so that a wall by a lamp keeps its shape and colour
 ORIGIN, EXTENT = (-4.5, -0.5, -8.5), 17.0  # metres the positions are quantised over
-CROPS = {}
+# atlas px for lamps and sky, samples per texel and per vertex, px between islands
+FULL = dict(size=4096, sky=2048, texel=768, vertex=512, gap=8, out="public/house", raw=".house-assets")
+QUICK = dict(size=1024, sky=1024, texel=48, vertex=48, gap=2, out=".house-assets/quick", raw=".house-assets/quick")
 
 def join(obs, name):
     bpy.ops.object.select_all(action="DESELECT")
@@ -40,60 +52,263 @@ def only(ob):
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
 
-def run():
+def cull(ob):
+    """Takes off the faces nobody can see: the outsides of walls, the backs of
+    skins. They filled nearly half the atlas. They stay in the scene, as an
+    object that is not exported, so the light is the same."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    verts, polys = [], []
+    for o in bpy.data.objects:
+        if o.type == "MESH":
+            n, M = len(verts), o.matrix_world
+            verts += [M @ v.co for v in o.data.vertices]
+            polys += [[n + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    r = random.Random(3)
+    up = ob.name.startswith("up")
+    y0, front = (F, BACK2) if up else (0, FRONT)
+    # eyes all over the floor, on the balcony, and up and down the stairs
+    eyes = [(r.uniform(-X + 0.05, X - 0.05), y0 + r.uniform(0.15, 2.4), r.uniform(BACK + 0.05, front - 0.05)) for _ in range(900)]
+    eyes += [(r.uniform(-X, 0.6), y0 + r.uniform(0.15, 2.4), r.uniform(BACK - 1.4, BACK - 0.2)) for _ in range(120)]
+    eyes += [(r.uniform(1.55, 2.3), r.uniform(1.2, 5.2), r.uniform(-0.6, 3.3)) for _ in range(250)]
+    eyes = [Vector((x, -z, y)) for x, y, z in eyes]
+    # but not inside a cupboard or the hollow behind a wall: only where the
+    # cameras can get to, one clear line after another
+    cams = json.loads(subprocess.check_output(["node", "scripts/house/views.mjs"]))
+    near = [Vector((x, -z, y)) for x, y, z in (v["position"] for v in cams.values())]
+    left, eyes = eyes, []
+    while near:
+        e = near.pop()
+        eyes.append(e)
+        clear = [tree.ray_cast(e, (o - e).normalized(), (o - e).length)[0] is None for o in left]
+        near += [o for o, c in zip(left, clear) if c]
+        left = [o for o, c in zip(left, clear) if not c]
+    r.shuffle(eyes)
+    me = ob.data
+    gone = []
+    for p in me.polygons:
+        if p.area < 0.02:
+            continue
+        c = [me.vertices[i].co for i in p.vertices]
+        n = p.normal
+        def seen():
+            for e in eyes:
+                if (e - p.center).dot(n) <= 0.002:
+                    continue
+                w = [r.random() ** 2 for _ in c]  # squared, so that corners are tried too
+                at = sum((v * k for v, k in zip(c, w)), Vector()) / sum(w)
+                d = at - e
+                hit = tree.ray_cast(e, d.normalized(), d.length - 0.0015)
+                if hit[0] is None:
+                    return True
+            return False
+        if not seen():
+            gone.append(p.index)
+    if not gone:
+        return
+    area = sum(me.polygons[i].area for i in gone)
+    print("CULL", ob.name, len(gone), "faces", "%.0f of %.0f m2" % (area, sum(p.area for p in me.polygons)))
+    only(ob)
+    for p in me.polygons:
+        p.select = False
+    for i in gone:
+        me.polygons[i].select = True
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for o in bpy.context.selected_objects:
+        if o is not ob:
+            o.name = "unseen"
+    only(ob)
+
+def unwrap(ob, size, gap):
+    only(ob)
+    ob.data.uv_layers.active = ob.data.uv_layers.new(name="LM")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=gap / size, shape_method="AABB")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+def fill(px, ok):
+    """Paints the texels that hold no light from the nearest that do, coarser
+    and coarser, so that nothing dark bleeds into an edge when the map is
+    filtered or shrunk."""
+    if len(ok) == 1:
+        return px
+    half = len(ok) // 2
+    w = ok.reshape(half, 2, half, 2).astype(np.float32)
+    n = w.sum((1, 3))
+    small = (px.reshape(half, 2, half, 2, 3) * w[..., None]).sum((1, 3)) / np.maximum(n, 1)[..., None]
+    small = fill(small, n > 0)
+    big = small.repeat(2, 0).repeat(2, 1)
+    big[ok] = px[ok]
+    return big
+
+def ease(px):
+    top = px.max(-1, keepdims=True)
+    room = CEIL - KNEE
+    soft = np.where(top > KNEE, CEIL - room * np.exp(-(top - KNEE) / room), top)
+    return px * (soft / np.maximum(top, 1e-6))
+
+def lit(lamps, sky):
+    """Which points are not buried in something: some light gets to them."""
+    return (lamps.max(-1) > 0.0015) | (sky.max(-1) > 0.02)
+
+def mend(px, used, ok, reach):
+    """Light for every texel. Those buried close to a lit one, `reach` texels at
+    most, go on from it; a face buried whole stays dark; and the gaps between
+    islands continue whichever is nearest."""
+    near = ok
+    for _ in range(reach):
+        near = beside(near) & used
+    out = fill(px, ok)
+    far = used & ~near
+    out[far] = px[far]
+    return fill(out, used)
+
+def beside(m):
+    """Those texels and the ones touching them."""
+    p = np.pad(m, 1)
+    return p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+
+def bake_map(ob, name, size, samples):
+    """The light on every texel, top row first, and which texels are in use."""
+    img = bpy.data.images.new(name, size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    img.generated_color = (0, 0, 0, 0)
+    for m in {s.material for s in ob.material_slots}:
+        nodes = m.node_tree.nodes
+        n = nodes.get("bake") or nodes.new("ShaderNodeTexImage")
+        n.name, n.image = "bake", img
+        nodes.active = n
+    only(ob)
+    bpy.context.scene.cycles.samples = samples
+    bpy.ops.object.bake(type="DIFFUSE", target="IMAGE_TEXTURES", save_mode="INTERNAL")
+    px = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    px = px.reshape(size, size, 4)[::-1]
+    return px[..., :3].copy(), px[..., 3] > 0
+
+def both_sided(ob, name):
+    """Takes the cloth and leaves drawn from both sides into an object of their own."""
+    slots = {i for i, s in enumerate(ob.material_slots) if MATS.get(s.material.name.split(".")[0], {}).get("double")}
+    pick = [p.material_index in slots for p in ob.data.polygons]
+    if not any(pick):
+        return None
+    only(ob)
+    ob.data.polygons.foreach_set("select", pick)
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    new = next(o for o in bpy.context.selected_objects if o is not ob)
+    new.name = name
+    return new
+
+def bake_brighter(ob, name, samples):
+    """Light on a thin thing from whichever side has more of it: its normals may
+    face either way, and light comes through cloth and leaves."""
+    bake_verts(ob, name, samples)
+    ob.data.flip_normals()
+    bake_verts(ob, name + "-back", samples)
+    ob.data.flip_normals()
+    at = ob.data.color_attributes
+    best = np.ones((len(ob.data.vertices), 4), np.float32)
+    best[:, :3] = np.maximum(verts(ob.data, name), verts(ob.data, name + "-back"))
+    at[name].data.foreach_set("color", best.ravel())
+    at.remove(at[name + "-back"])
+
+def bake_verts(ob, name, samples):
+    me = ob.data
+    at = me.color_attributes.new(name, "FLOAT_COLOR", "POINT")
+    me.color_attributes.active_color = at
+    only(ob)
+    bpy.context.scene.cycles.samples = samples
+    bpy.ops.object.bake(type="DIFFUSE", target="VERTEX_COLORS")
+
+def verts(me, name):
+    c = np.empty(len(me.vertices) * 4, np.float32)
+    me.color_attributes[name].data.foreach_get("color", c)
+    return c.reshape(-1, 4)[:, :3].copy()
+
+def heal(me):
+    """A point pushed into something else is baked black and drags a dark
+    smear across its triangles; it takes the light of the points round it."""
+    e = np.empty(len(me.edges) * 2, np.int32)
+    me.edges.foreach_get("vertices", e)
+    a, b = np.concatenate([e[::2], e[1::2]]), np.concatenate([e[1::2], e[::2]])
+    ls = [verts(me, "lamps"), verts(me, "sky")]
+    ok = lit(*ls)
+    print("HEAL", me.name, "%.1f%% dark" % (100 * (1 - ok.mean())))
+    for _ in range(6):
+        n = np.bincount(a, ok[b], len(ok))
+        new = ~ok & (n > 0)
+        for l in ls:
+            for k in range(3):
+                s = np.bincount(a, l[b, k] * ok[b], len(ok))
+                l[new, k] = s[new] / n[new]
+        ok |= new
+    return ls
+
+def run(quick=False):
+    q = QUICK if quick else FULL
+    for d in (q["out"], q["raw"]):
+        os.makedirs(d, exist_ok=True)
     sc = bpy.context.scene
     sc.cycles.max_bounces, sc.cycles.diffuse_bounces = 8, 6
     sc.cycles.sample_clamp_indirect = 4
     b = sc.render.bake
     b.use_pass_direct = b.use_pass_indirect = True
     b.use_pass_color = False
-    b.margin, b.margin_type = 10, "EXTEND"
-    made = []
+    b.margin = 0  # fill() does it
+    made = {}
     for zone in ("down", "up"):
         for kind in ("lm", "vc"):
             obs = [o for o in bpy.data.objects if o.type == "MESH" and o.get("zone") == zone and o.get("bake") == kind]
-            made.append((zone, kind, join(obs, f"{zone}-{kind}")))
-    for zone, kind, ob in made:
-        t = time.time()
-        only(ob)
-        me = ob.data
-        if kind == "lm":
-            uv = me.uv_layers.new(name="LM")
-            me.uv_layers.active = uv
-            bpy.ops.object.mode_set(mode="EDIT")
-            bpy.ops.mesh.select_all(action="SELECT")
-            bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
-            bpy.ops.uv.select_all(action="SELECT")
-            bpy.ops.uv.average_islands_scale()
-            bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=5 / SIZE, shape_method="AABB")
-            bpy.ops.object.mode_set(mode="OBJECT")
-            img = bpy.data.images.new(f"{zone}-light", SIZE, SIZE, float_buffer=True)
-            img.colorspace_settings.name = "Non-Color"
-            for m in {s.material for s in ob.material_slots}:
-                n = m.node_tree.nodes.new("ShaderNodeTexImage")
-                n.image = img
-                m.node_tree.nodes.active = n
-            sc.cycles.samples = 768
-            bpy.ops.object.bake(type="DIFFUSE", target="IMAGE_TEXTURES", save_mode="INTERNAL")
-            px = np.empty(SIZE * SIZE * 4, np.float32)
-            img.pixels.foreach_get(px)
-            px = px.reshape(SIZE, SIZE, 4)[::-1, :, :3]
-            used = px.max(2) > 0
-            print("LIGHT", zone, "used %.2f" % used.mean(), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[used], [50, 99, 100])))
-            # stored as a square root, which spends the 8 bits where dark rooms need them
-            enc = np.sqrt(np.clip(px / CEIL[zone], 0, 1))
-            (enc * 65535).astype("<u2").tofile(f".house-assets/{zone}-light.raw")
-        else:
-            at = me.color_attributes.new("light", "FLOAT_COLOR", "POINT")
-            me.color_attributes.active_color = at
-            sc.cycles.samples = 512
-            bpy.ops.object.bake(type="DIFFUSE", target="VERTEX_COLORS")
-        print("BAKE", zone, kind, "%.0fs" % (time.time() - t))
+            made[zone, kind] = join(obs, f"{zone}-{kind}")
+        thin = both_sided(made[zone, "vc"], f"{zone}-thin")
+        if thin:
+            made[zone, "thin"] = thin
+    t = time.time()
     for zone in ("down", "up"):
-        export(zone, {k: o for z, k, o in made if z == zone})
-    subprocess.check_call(["node", "scripts/house/light.mjs", str(SIZE)])
+        cull(made[zone, "lm"])
+    for zone in ("down", "up"):
+        unwrap(made[zone, "lm"], q["size"], q["gap"])
+    print("UNWRAPPED %.0fs" % (time.time() - t))
+    maps = {}
+    for layer, only_, size in (("lamps", rooms.lamps_only, q["size"]), ("sky", rooms.sky_only, q["sky"])):
+        only_()
+        for (zone, kind), ob in made.items():
+            t = time.time()
+            if kind == "vc":
+                bake_verts(ob, layer, q["vertex"])
+            elif kind == "thin":
+                bake_brighter(ob, layer, q["vertex"])
+            else:
+                maps[zone, layer] = bake_map(ob, f"{zone}-{layer}", size, q["texel"])
+            print("BAKE", zone, kind, layer, "%.0fs" % (time.time() - t))
+    k = q["size"] // q["sky"]
+    for zone in ("down", "up"):
+        (lamps, used), (sky, used2) = maps[zone, "lamps"], maps[zone, "sky"]
+        light_ = lit(lamps, sky.repeat(k, 0).repeat(k, 1))
+        # a texel half under something is half dark, and would draw a line there
+        ok = used & ~beside(used & ~light_)
+        ok2 = used2 & ok.reshape(len(sky), k, len(sky), k).any((1, 3))
+        for name, px, all_, good in (("light", lamps, used, ok), ("sky", sky, used2, ok2)):
+            print("LIGHT", zone, name, "covers %.2f, lit %.2f" % (used.mean(), good.mean()), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[good], [50, 99, 100])))
+            # stored as a square root, which spends the bits where dark rooms need them
+            enc = np.sqrt(mend(ease(px), all_, good, max(3, len(px) // 256)) / CEIL).clip(0, 1)
+            (enc * 65535).astype("<u2").tofile(f"{q['raw']}/{zone}-{name}.raw")
+    for zone in ("down", "up"):
+        export(zone, {k: o for (z, k), o in made.items() if z == zone}, q["out"])
+    subprocess.check_call(["node", "scripts/house/light.mjs", q["raw"], q["out"], str(q["size"]), str(q["sky"])])
 
-def export(zone, obs):
+def export(zone, obs, out_dir):
     blob, groups = bytearray(), []
     def put(a):
         while len(blob) % 4:
@@ -120,9 +335,8 @@ def export(zone, obs):
             l = np.empty(nl * 2, np.float32); me.uv_layers["LM"].data.foreach_get("uv", l)
             extra = np.round(l.reshape(-1, 2).clip(0, 1) * 65535).astype("<u2")
         else:
-            c = np.empty(len(me.vertices) * 4, np.float32); me.color_attributes["light"].data.foreach_get("color", c)
-            c = np.sqrt((c.reshape(-1, 4)[:, :3] / CEIL[zone]).clip(0, 1))[lv]
-            extra = np.round(c * 255).astype("u1")
+            c = [np.sqrt((ease(l) / CEIL).clip(0, 1))[lv] for l in heal(me)]
+            extra = np.round(np.concatenate(c, 1) * 255).astype("u1")
         tri = tri.reshape(-1, 3)
         names = [s.material.name.split(".")[0] for s in ob.material_slots]
         for name in sorted(set(names)):
@@ -145,19 +359,20 @@ def export(zone, obs):
             w = uniq.shape[0]
             pos = np.zeros((w, 4), "<u2"); pos[:, :3] = uniq[:, :3]
             nor = np.zeros((w, 4), "i1"); nor[:, :3] = uniq[:, 3:6]
-            g = {"mat": name, "kind": kind, "verts": w, "count": int(len(idx)), "uv": [*map(float, lo), *map(float, span)]}
+            g = {"mat": name, "kind": "lm" if kind == "lm" else "vc", "verts": w, "count": int(len(idx)), "uv": [*map(float, lo), *map(float, span)]}
             g["pos"], g["nor"], g["uv0"] = put(pos), put(nor), put(uniq[:, 6:8].astype("<u2"))
             if kind == "lm":
                 g["light"] = put(uniq[:, 8:10].astype("<u2"))
             else:
-                lc = np.zeros((w, 4), "u1"); lc[:, :3] = uniq[:, 8:11]
-                g["light"] = put(lc)
+                for key, i in (("light", 8), ("sky", 11)):
+                    lc = np.zeros((w, 4), "u1"); lc[:, :3] = uniq[:, i:i + 3]
+                    g[key] = put(lc)
             g["wide"] = w > 65535
             g["idx"] = put(idx.astype("<u4" if g["wide"] else "<u2"))
             groups.append(g)
-    head = json.dumps({"origin": ORIGIN, "extent": EXTENT, "ceil": CEIL[zone], "groups": groups}, separators=(",", ":")).encode()
+    head = json.dumps({"origin": ORIGIN, "extent": EXTENT, "ceil": CEIL, "skyCeil": CEIL, "groups": groups}, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     raw = len(head).to_bytes(4, "little") + head + bytes(blob)
     out = gzip.compress(raw, 9, mtime=0)
-    open(f"public/house/{zone}.bin", "wb").write(out)
+    open(f"{out_dir}/{zone}.bin", "wb").write(out)
     print("EXPORT", zone, len(groups), "groups", sum(g["count"] for g in groups) // 3, "tris", "%.2f MB" % (len(out) / 1e6))

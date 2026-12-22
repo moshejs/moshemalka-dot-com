@@ -1,12 +1,15 @@
-"""Renders the view from the balconies: an invented skyline at dusk."""
-import bpy, math, os, random
+"""Renders the view from the balconies: an invented skyline, by day and by
+night, the same to the pixel so the site can fade one into the other
+(city-day.webp, city-night.webp). Neither has a sunset in it: the day's horizon
+is pale and even, for the site to colour at dawn and dusk. SAMPLES=32 is a rough look."""
+import bpy, math, os, random, subprocess
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"
 p = bpy.context.preferences.addons["cycles"].preferences
 p.compute_device_type = "METAL"; p.get_devices()
 for d in p.devices: d.use = d.type == "METAL"
-sc.cycles.device = "GPU"; sc.cycles.samples = 256; sc.cycles.use_denoising = True
+sc.cycles.device = "GPU"; sc.cycles.samples = int(os.environ.get("SAMPLES", 256)); sc.cycles.use_denoising = True
 r = random.Random(12)
 def mat(tint, lit, warm):
     m = bpy.data.materials.new("b"); m.use_nodes = True
@@ -35,9 +38,20 @@ def mat(tint, lit, warm):
     power = math_("MULTIPLY", math_("MULTIPLY", math_("MULTIPLY", inside, wall), on), math_("ADD", math_("MULTIPLY", csep.outputs[1], 2.4), .5))
     ramp = N("ShaderNodeValToRGB"); L(csep.outputs[2], ramp.inputs[0])
     ramp.color_ramp.elements[0].color = (1, .5, .2, 1); ramp.color_ramp.elements[1].color = (1, .82, .6, 1)
-    L(ramp.outputs[0], bsdf.inputs["Emission Color"]); L(power, bsdf.inputs["Emission Strength"])
+    L(ramp.outputs[0], bsdf.inputs["Emission Color"]); 
+    lights = N("ShaderNodeValue"); lights.name = "lights"; lights.outputs[0].default_value = 1
+    L(math_("MULTIPLY", power, lights.outputs[0]), bsdf.inputs["Emission Strength"])
     mix = N("ShaderNodeMix"); mix.data_type = "RGBA"; L(math_("MULTIPLY", inside, wall), mix.inputs["Factor"])
-    cols = [i for i in mix.inputs if i.type == "RGBA"]; cols[0].default_value = (*tint, 1); cols[1].default_value = (.02, .025, .04, 1)
+    cols = [i for i in mix.inputs if i.type == "RGBA"]; cols[0].default_value = (*tint, 1)
+    # dark glass, or a blind half the way to the wall's colour
+    blind = N("ShaderNodeValToRGB"); blind.color_ramp.interpolation = "CONSTANT"; L(csep.outputs[0], blind.inputs[0])
+    blind.color_ramp.elements[0].color = (.02, .025, .04, 1)
+    blind.color_ramp.elements[1].position, blind.color_ramp.elements[1].color = .72, (*[.05 + t * .6 for t in tint], 1)
+    L(blind.outputs[0], cols[1])
+    # a course of stone at every floor
+    band = N("ShaderNodeMix"); band.data_type = "RGBA"; L(math_("MULTIPLY", wall, math_("LESS_THAN", fz, .09)), band.inputs["Factor"])
+    bc = [i for i in band.inputs if i.type == "RGBA"]; bc[0].default_value = (*tint, 1); bc[1].default_value = (*[min(1, t * 1.5 + .03) for t in tint], 1)
+    L([o for o in band.outputs if o.type == "RGBA"][0], cols[0])
     L([o for o in mix.outputs if o.type == "RGBA"][0], bsdf.inputs["Base Color"])
     return m
 tints = [(.28, .13, .09), (.34, .27, .2), (.2, .18, .19), (.4, .34, .28), (.15, .11, .1), (.24, .2, .24)]
@@ -66,9 +80,6 @@ w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; nt = w.node_tree
 bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
 tc = nt.nodes.new("ShaderNodeTexCoord"); sp = nt.nodes.new("ShaderNodeSeparateXYZ"); rm = nt.nodes.new("ShaderNodeValToRGB")
 nt.links.new(tc.outputs["Generated"], sp.inputs[0]); nt.links.new(sp.outputs[2], rm.inputs[0]); nt.links.new(rm.outputs[0], bg.inputs["Color"])
-e = rm.color_ramp.elements; e[0].position, e[0].color = 0, (1.0, .34, .13, 1); e[1].position, e[1].color = .62, (.018, .028, .095, 1)
-for pos, c in ((.07, (.85, .27, .17, 1)), (.16, (.42, .17, .24, 1)), (.3, (.12, .09, .23, 1))): e.new(pos).color = c
-bg.inputs["Strength"].default_value = .8
 vol = bpy.data.materials.new("haze"); vol.use_nodes = True; vn = vol.node_tree; vn.nodes.clear()
 o = vn.nodes.new("ShaderNodeOutputMaterial"); v = vn.nodes.new("ShaderNodeVolumePrincipled"); v.inputs["Density"].default_value = .0011; v.inputs["Color"].default_value = (.9, .6, .6, 1)
 vn.links.new(v.outputs[0], o.inputs["Volume"]); c = cube(0, 420, 1600, 820, 160, vol)
@@ -76,4 +87,24 @@ cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.object
 cam.location = (0, 0, 34); cam.rotation_euler = (math.radians(90), 0, 0); cam.data.angle = math.radians(84); cam.data.shift_y = .17; cam.data.clip_end = 5000
 sc.render.resolution_x, sc.render.resolution_y = 2400, 1600
 sc.view_settings.view_transform = "Standard"
-sc.render.filepath = os.getcwd() + "/.house-assets/city.png"; bpy.ops.render.render(write_still=True)
+sun = bpy.data.lights.new("sun", "SUN"); sun.angle = .15
+so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); so.rotation_euler = (math.radians(48), 0, math.radians(-38))
+
+# the sky from the horizon up, how bright it is, the sun, the haze's colour and
+# thickness, windows lit
+TIMES = {
+    "day": ([(0, (.9, .92, .94)), (.08, (.76, .85, .94)), (.25, (.46, .66, .9)), (.62, (.2, .42, .78))], 1, 3.4, (.92, .95, 1), .0006, 0),
+    "night": ([(0, (.105, .085, .12)), (.08, (.062, .056, .1)), (.25, (.022, .026, .062)), (.62, (.007, .01, .03))], 1, 0, (.7, .72, .9), .0011, 1),
+}
+out = os.getcwd() + "/.house-assets"
+for time, (sky, strength, sunny, haze, thick, on) in TIMES.items():
+    e = rm.color_ramp.elements
+    while len(e) > 1: e.remove(e[-1])
+    e[0].position, e[0].color = sky[0][0], (*sky[0][1], 1)
+    for pos, c in sky[1:]: e.new(pos).color = (*c, 1)
+    bg.inputs["Strength"].default_value, sun.energy = strength, sunny
+    v.inputs["Color"].default_value = (*haze, 1); v.inputs["Density"].default_value = thick
+    for m in mats: m.node_tree.nodes["lights"].outputs[0].default_value = on
+    sc.render.filepath = f"{out}/city-{time}.png"; bpy.ops.render.render(write_still=True)
+    subprocess.check_call(["node", "-e", "require('sharp')(process.argv[1]).webp({ quality: 74, effort: 6 }).toFile(process.argv[2])",
+                           sc.render.filepath, os.environ.get("OUT", "public/house") + f"/city-{time}.webp"])

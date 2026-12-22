@@ -12,7 +12,8 @@
         "http://localhost:3000/music",
         "http://localhost:3000/books",
         "http://localhost:3000/places",
-        "http://localhost:3000/life"
+        "http://localhost:3000/life",
+        "http://localhost:3000/contact"
       ],
       "numberOfRuns": 3,
       "settings": {

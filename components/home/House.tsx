@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import Head from "next/head";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import Router, { useRouter } from "next/router";
-import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId } from "@/lib/house";
+import { useRouter } from "next/router";
+import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId, type ViewId } from "@/lib/house";
 import { loadSnapshot } from "@/components/snapshot";
 import { trackStudioClick } from "@/lib/studioClick";
 import { GITHUB, LINKEDIN, NPM_PROFILE, STACK_OVERFLOW, STUDIO, STUDIO_NAME } from "@/components/site/parts";
+import { phaseNow, forced, stillHtml } from "@/lib/still";
+import type { Phase } from "@/lib/daylight";
+import { useHash } from "@/lib/useHash";
 import { canWebGL } from "@/lib/webgl";
 import { setLiveHouse } from "./live";
 import type { Cover, House as Live } from "./mount";
@@ -27,24 +29,25 @@ const PLACED = SPOTS.map((s) => {
 });
 
 const ALT: Record<RoomId, string> = {
+  entry: "A front hall: a white front door in a muted blue wall, with a narrow white cabinet beside it",
+  kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot on it, and black stools",
   living:
-    "A living room in the evening: a cream couch under a framed photograph of a sea cave, a table with a chessboard, a wall of books, a TV, stairs going up, and a city at dusk past the balcony",
-  den: "A den: a desk with two screens of code, a chair, and a wall of framed travel photographs",
-  bedroom: "A bedroom: a bed between two lamps, a dresser, a framed sunset over a dune, and a balcony over the city",
+    "A living room: a grey reclining sofa under a framed photograph of a sea cave, a chessboard on a round table, a wall of books, a TV, stairs going up, and a city past the balcony",
+  den: "A den: a painting of the name Moshe over a desk with two screens of code, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
+  bedroom: "A bedroom: a bed between two lamps, a white dresser, a stand with two suit jackets, and a balcony over the city",
 };
 
-function onHash(cb: () => void) {
-  window.addEventListener("hashchange", cb);
-  window.addEventListener("popstate", cb);
-  Router.events.on("hashChangeComplete", cb);
-  Router.events.on("routeChangeComplete", cb);
-  return () => {
-    window.removeEventListener("hashchange", cb);
-    window.removeEventListener("popstate", cb);
-    Router.events.off("hashChangeComplete", cb);
-    Router.events.off("routeChangeComplete", cb);
-  };
+/** Whether the page has come alive: until then the picture is the page's own. */
+let hydrated = false;
+
+/** The still picture, put in once; see lib/still.ts. */
+function Still({ view, phase, alt, page }: { view: ViewId; phase: Phase | null; alt: string; page: boolean }) {
+  const [html] = useState(() => stillHtml(view, phase ?? (hydrated ? phaseNow() : null), alt, page));
+  return <div className="c-house__picture" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: html }} />;
 }
+
+/** How long a page waits for you to get there, in milliseconds. */
+const PATIENCE = 2200;
 
 /** What the open page covers. Wide: a panel on the right. Phone: a sheet below. */
 function coverOf(page: boolean): Cover {
@@ -63,11 +66,7 @@ function coverOf(page: boolean): Cover {
 export function House({ spotify }: { spotify: boolean }) {
   const router = useRouter();
   const path = router.pathname;
-  const hash = useSyncExternalStore(
-    onHash,
-    () => window.location.hash,
-    () => "",
-  );
+  const hash = useHash();
   const view = viewFor(path, hash) ?? "living";
   const library = path === LIBRARY;
   /** Something opens beside the view. The library has only the shelf. */
@@ -75,10 +74,35 @@ export function House({ spotify }: { spotify: boolean }) {
   const room = VIEWS[view].room;
 
   const stage = useRef<HTMLDivElement>(null);
+  const doors = useRef<HTMLElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const live = useRef<Live | null>(null);
   const now = useRef({ view, page });
   const [track, setTrack] = useState<string | null>(null);
+  /** Set once the hour has moved on since the page came; until then the still knows. */
+  const [phase, setPhase] = useState<Phase | null>(null);
+
+  useEffect(() => {
+    hydrated = true;
+    const html = document.documentElement;
+    let was = (html.dataset.phase as Phase | undefined) ?? phaseNow();
+    const tick = () => {
+      const is = phaseNow();
+      html.dataset.phase = is;
+      if (is !== was) setPhase((was = is));
+    };
+    const timer = setInterval(tick, 60_000);
+    const seen = () => document.hidden || tick();
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, []);
+  // a link straight to a room: the page was written for another, so its words waited
+  useEffect(() => {
+    delete document.documentElement.dataset.arriving;
+  }, [view]);
 
   useEffect(() => {
     const was = now.current;
@@ -87,9 +111,13 @@ export function House({ spotify }: { spotify: boolean }) {
     // the page waits, unseen, until you are standing in front of the thing
     const html = document.documentElement;
     html.dataset.walking = "true";
+    // but not for the whole of a long walk: there is something to read
+    const soon = page ? setTimeout(() => (html.dataset.walking = "far"), PATIENCE) : undefined;
     void live.current.goTo(view, coverOf(page)).then(() => {
+      clearTimeout(soon);
       if (now.current.view === view) delete html.dataset.walking;
     });
+    return () => clearTimeout(soon);
   }, [view, page]);
 
   useEffect(() => {
@@ -105,7 +133,11 @@ export function House({ spotify }: { spotify: boolean }) {
     });
     if (!poster && (saveData || !canWebGL(false))) return () => void (cancelled = true);
 
-    const teardown = () => {
+    // a visitor keeps the still, and needn't know; the scripts that check the house do
+    const watched = poster || new URLSearchParams(window.location.search).has("watch");
+    const report = (e: unknown) => watched && console.error(e);
+    const teardown = (why?: unknown) => {
+      if (why) report(why);
       live.current?.dispose();
       live.current = null;
       setLiveHouse(null);
@@ -122,13 +154,17 @@ export function House({ spotify }: { spotify: boolean }) {
           start: now.current.view,
           cover: poster ? { right: 0, bottom: 0 } : coverOf(now.current.page),
           poster,
+          phase: forced(window.location.search) ?? (document.documentElement.dataset.phase as Phase | undefined) ?? phaseNow(),
           onLost: teardown,
         });
-      } catch {
+      } catch (e) {
         host.querySelector("canvas")?.remove();
+        report(e);
         return;
       }
       setLiveHouse(live.current);
+      // for scripts/room-poster.mjs, which lights it, and scripts/walk-check.mjs, which watches it walk
+      if (watched) (window as Window & { __house?: Live }).__house = live.current;
       const s = await song;
       if (s) live.current?.play(s);
     };
@@ -137,7 +173,8 @@ export function House({ spotify }: { spotify: boolean }) {
       else setTimeout(() => void start(), 300);
     };
     const phone = window.matchMedia("(max-width: 1099px), (pointer: coarse)").matches;
-    const events = ["scroll", "pointerdown", "touchstart", "keydown"] as const;
+    // not "scroll": a link to a #part scrolls by itself, before anyone has touched the page
+    const events = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
     const unlisten = () => events.forEach((e) => window.removeEventListener(e, wake));
     function wake() {
       unlisten();
@@ -161,35 +198,30 @@ export function House({ spotify }: { spotify: boolean }) {
     };
   }, [spotify]);
 
+  const door = library ? "library" : room;
+  // on a phone the switcher is wider than the screen: keep the room you are in on it
+  useEffect(() => {
+    const nav = doors.current;
+    const at = nav?.querySelector<HTMLElement>("[aria-current]");
+    // unless someone is on their way along it by keyboard
+    if (nav && at && !nav.contains(document.activeElement)) nav.scrollTo({ left: at.offsetLeft - (nav.clientWidth - at.offsetWidth) / 2 });
+  }, [door]);
+
   const here = ROOMS.find((r) => r.id === room)!;
   return (
     <div className="c-house" data-page={page || undefined}>
-      {/* The still is the largest thing on every page, so it is asked for before the fonts and scripts. */}
-      <Head>
-        {page ? null : <link key="still-tall" rel="preload" as="image" href={`/house/${view}-tall.webp`} media="(max-aspect-ratio: 1/1)" fetchPriority="high" />}
-        <link key="still" rel="preload" as="image" href={`/house/${view}.webp`} media={page ? undefined : "not all and (max-aspect-ratio: 1/1)"} fetchPriority="high" />
-      </Head>
       <div className="c-house__stage" ref={stage}>
-        <picture key={view}>
-          {page ? null : <source media="(max-aspect-ratio: 1/1)" srcSet={`/house/${view}-tall.webp`} width="1100" height="1100" />}
-          <img
-            className="c-house__still"
-            src={`/house/${view}.webp`}
-            alt={page || library ? "" : ALT[room]}
-            width={page ? 1300 : 2400}
-            height="1000"
-            fetchPriority="high"
-          />
-        </picture>
+        <Still key={`${view}|${page}|${phase ?? ""}`} view={view} phase={phase} alt={page || library ? "" : ALT[room]} page={page} />
       </div>
       <header className="c-rooms">
-        <nav aria-label="Rooms">
+        <nav aria-label="Rooms" ref={doors}>
           {DOORS.map((d) => (
             <Link
               key={d.href}
               href={d.href}
               className="c-rooms__room"
-              aria-current={d.room === (library ? "library" : room) ? (page ? "true" : "page") : undefined}
+              aria-current={d.room === door ? (page ? "true" : "page") : undefined}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })}
             >
               {d.name}
             </Link>
@@ -215,7 +247,10 @@ export function House({ spotify }: { spotify: boolean }) {
             />
             <h1 className="c-name">Moshe Malka</h1>
             <p className="c-home__line">{here.line}</p>
-            <p className="c-home__hint">Drag to look around.</p>
+            {/* Hints and captions are for someone in the room, not for a search result. */}
+            <div className="c-home__hint" data-nosnippet="">
+              Drag to look around.
+            </div>
           </div>
           {room === "living" ? (
             // Who this is, in words a visitor and a crawler can both read: the
@@ -249,7 +284,7 @@ export function House({ spotify }: { spotify: boolean }) {
                 }}
               >
                 <span className="c-spot__title">{s.title}</span>
-                <span className="c-spot__object">{s.id === "tv" && track ? track : s.object}</span>
+                <span className="c-spot__object" data-nosnippet="">{s.id === "tv" && track ? track : s.object}</span>
               </Link>
             ))}
           </nav>
