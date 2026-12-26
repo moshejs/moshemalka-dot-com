@@ -17,13 +17,13 @@ import {
   TextureLoader,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { Daylight } from "@/lib/daylight";
+import { innerShare, type Daylight } from "@/lib/daylight";
 import { FLOOR2, type Floor } from "@/lib/house";
 import { buildWatch, type Watch } from "@/components/watch/scene";
 import type { Lamp } from "./baked";
 import { City } from "./city";
 import { PICTURES, type Picture } from "./pictures";
-import { drawCode, drawGlow, texture } from "./textures";
+import { drawGlow, texture } from "./textures";
 import type { Tv } from "./tv";
 
 const X = 2.4;
@@ -31,6 +31,8 @@ const BACK = -3.2;
 const BACK2 = 7.8;
 const F = FLOOR2;
 const DOOR = { l: -2.05, r: -0.38, top: 2.28 };
+/** How bright the den's screens are. */
+const SCREEN = 1.2;
 const DOOR_MID = (DOOR.l + DOOR.r) / 2;
 
 type Place = [number, number, number];
@@ -119,21 +121,27 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   const set = screen(opts.tv.maps[0], 1.5, 0.845, [1.22, 1.4, BACK + 0.063], 0, down, 1.15);
   opts.tv.wire(set.material);
   const desk = { x: -0.55, y: F + 0.74, z: BACK2 - 0.42 };
-  for (const [side, turn, seed] of [[1, 0.14, 31], [-1, -0.14, 58]]) {
-    const r = Math.PI + turn;
-    const m = screen(texture(drawCode(seed)), 0.715, 0.402, [desk.x + side * 0.385, desk.y + 0.36, desk.z + 0.1], r, up, 1.2);
+  // two of his products, as their front pages are; scripts/den-screens.mjs takes them
+  for (const [side, turn, name] of [[1, 0.14, "gamatria"], [-1, -0.14, "hebrabic"]] as const) {
+    const m = screen(plain, 0.715, 0.402, [desk.x + side * 0.385, desk.y + 0.36, desk.z + 0.1], Math.PI + turn, up, 0);
     m.translateZ(0.0085);
+    load(`/house/wall/screen-${name}.webp`, "up", (t) => {
+      m.material.map = t;
+      m.material.color.setScalar(SCREEN);
+    });
   }
 
   /* ── The pictures in the frames on the walls; see ./pictures ── */
-  const hung: { m: MeshBasicMaterial; level: number; here: boolean }[] = [];
+  const hung: { m: MeshBasicMaterial; level: number; here: boolean; inner: number }[] = [];
   let hour: Daylight | null = null;
   const LAMPLIT = new Color("#ffe9cf");
+  /** How strong the lamps are in a room; see lib/daylight.ts. */
+  const lampsAt = (d: Daylight, inner: number) => d.lampLevel + (d.innerLevel - d.lampLevel) * inner;
   /** A picture has no light of its own: lamps in the evening, the window by day. */
-  const show = ({ m, level, here }: (typeof hung)[number]) => {
+  const show = ({ m, level, here, inner }: (typeof hung)[number]) => {
     if (!hour) return;
-    const { lampLevel, skyColor } = hour;
-    m.color.copy(LAMPLIT).multiplyScalar(lampLevel);
+    const { skyColor } = hour;
+    m.color.copy(LAMPLIT).multiplyScalar(lampsAt(hour, inner));
     m.color.r += skyColor[0] * 0.34;
     m.color.g += skyColor[1] * 0.34;
     m.color.b += skyColor[2] * 0.34;
@@ -141,7 +149,7 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   };
   const picture = ({ url, w, h, at, turn, lean = 0, level, floor }: Picture, parent: Object3D) => {
     const m = new MeshBasicMaterial({ map: plain });
-    const own = { m, level, here: false };
+    const own = { m, level, here: false, inner: innerShare(at[2]) };
     hung.push(own);
     const mesh = new Mesh(new PlaneGeometry(w, h), m);
     mesh.position.set(...at);
@@ -157,10 +165,10 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
 
   /* ── The glow around each lamp ── */
   const glowMap = texture(drawGlow());
-  const glows: { m: SpriteMaterial; opacity: number }[] = [];
+  const glows: { m: SpriteMaterial; opacity: number; inner: number }[] = [];
   const glow = (at: Place, size: number, opacity: number, parent: Object3D) => {
     const m = new SpriteMaterial({ map: glowMap, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity });
-    glows.push({ m, opacity });
+    glows.push({ m, opacity, inner: innerShare(at[2]) });
     const s = new Sprite(m);
     s.scale.setScalar(size);
     s.position.set(...at);
@@ -204,7 +212,7 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
     hour = d;
     const [r, g, b] = d.skyColor;
     hung.forEach(show);
-    for (const { m, opacity } of glows) m.opacity = opacity * d.lampLevel;
+    for (const { m, opacity, inner } of glows) m.opacity = opacity * lampsAt(d, inner);
     key.color.setRGB(LAMPLIGHT.r * d.lampLevel + r * 0.36, LAMPLIGHT.g * d.lampLevel + g * 0.36, LAMPLIGHT.b * d.lampLevel + b * 0.36);
     return city.setLight(d);
   };

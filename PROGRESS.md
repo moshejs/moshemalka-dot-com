@@ -1,8 +1,9 @@
 # Progress: the house as his real apartment
 
-Merged and live since 2026-12-21 (pull request 57). A follow-up on branch
-`house/tidy-rooms` takes out the tissue box, the throw, the bee pillow and the
-fondue lines, and moves the watch to the dresser by the bed.
+Merged and live since 2026-12-21 (pull requests 57 and 58). Branch
+`house/work-in-sight` (2026-12-26) labels the stairs "Work & projects", keeps some
+lamps on by day in the front hall, the kitchen and the den, and puts Gamatria and
+Hebrabic on the den's screens (`scripts/den-screens.mjs`).
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
 
@@ -34,6 +35,9 @@ four on all ten pages. Mobile: 100 in all but performance, which is 100 on `/` a
 
 ## Next
 
+- Graphics, needs Blender and a new bake: dark slits where the bedroom wall meets
+  the ceiling, angular outlines on the kitchen stools and pendant lamp, lumpy suit
+  jackets, a flat bed cover and flat kitchen cupboard fronts.
 - The MOSHE painting hangs at the owner's request; it is another artist's work, with
   a small illegible signature.
 - Not tried: a real phone, a window wider than 1440 px, waking a real laptop (a

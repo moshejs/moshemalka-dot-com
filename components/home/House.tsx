@@ -33,7 +33,7 @@ const ALT: Record<RoomId, string> = {
   kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot on it, and black stools",
   living:
     "A living room: a grey reclining sofa under a framed photograph of a sea cave, a chessboard on a round table, a wall of books, a TV, stairs going up, and a city past the balcony",
-  den: "A den: a painting of the name Moshe over a desk with two screens of code, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
+  den: "A den: a painting of the name Moshe over a desk with two of his projects on its screens, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
   bedroom: "A bedroom: a bed between two lamps, a white dresser with a watch on it, a stand with two suit jackets, and a balcony over the city",
 };
 

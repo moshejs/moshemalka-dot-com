@@ -42,6 +42,7 @@ describe("the baked house", () => {
     const views = Object.keys(VIEWS) as ViewId[];
     expect(missing(views.flatMap((v) => PHASES.flatMap((p) => [stillUrl(v, p), stillUrl(v, p, true)])))).toEqual([]);
     expect(missing(PICTURES.map((p) => p.url))).toEqual([]);
+    expect(missing(["gamatria", "hebrabic"].map((s) => `house/wall/screen-${s}.webp`))).toEqual([]);
     expect(missing(["city", "city-day", "city-night"].map((c) => `house/${c}.webp`))).toEqual([]);
   });
 });

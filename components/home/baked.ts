@@ -15,7 +15,7 @@ import {
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import type { Daylight } from "@/lib/daylight";
+import { INNER_FROM, INNER_TO, type Daylight } from "@/lib/daylight";
 import { FLOOR2, type Floor } from "@/lib/house";
 import shared from "@/scripts/house/materials.json";
 import bedroom from "@/scripts/house/materials/bedroom.json";
@@ -80,6 +80,13 @@ const WINDOWS: Record<Floor, [Vector3, Vector3]> = {
   down: [new Vector3(-1.2, 1.2, -3.1), new Vector3(0, -50, 0)],
   up: [new Vector3(-1.2, FLOOR2 + 1.2, -3.1), new Vector3(1.55, FLOOR2 + 1.45, 7.75)],
 };
+/** How strong the lamps are where this is drawn: some rooms keep them on by day. */
+const HOUSE_Z = {
+  vertex: "varying float vHouseZ;",
+  place: "vHouseZ = (modelMatrix * vec4(transformed, 1.0)).z;",
+  fragment: `varying float vHouseZ; uniform float lampLevel; uniform float innerLevel;
+        float lampsHere() { return mix(lampLevel, innerLevel, smoothstep(${INNER_FROM.toFixed(1)}, ${INNER_TO.toFixed(1)}, vHouseZ)); }`,
+};
 /** Lampshades: brightest where you look straight into them. */
 const SHADE = /shade|globe|lamp_01_glass/;
 
@@ -113,25 +120,20 @@ export class Baker {
   private unsent: Texture[] = [];
   private textures = new Map<string, Promise<Texture>>();
   private all: Texture[] = [];
-  /** Everything that gives light of its own: its colour lit, and what a room's daylight makes of it unlit. */
-  private emitters: { colour: Color; lit: Color; unlit: Color }[] = [];
+  /** Everything that gives light of its own, and what a room's daylight makes of it unlit. */
+  private emitters: { colour: Color; unlit: Color }[] = [];
   /** Shared by every surface, so the hour changes in one place and builds no shaders. */
-  private light = { lampLevel: { value: 1 }, skyColor: { value: new Color(0, 0, 0) }, lampShare: { value: 1 } };
+  private light = { lampLevel: { value: 1 }, innerLevel: { value: 1 }, skyColor: { value: new Color(0, 0, 0) } };
 
   constructor(private anisotropy: number, private small: boolean) {}
 
   /** The hour: how strong the lamps are, and what the sky is like. */
-  setLight({ lampLevel, skyColor }: Daylight) {
+  setLight({ lampLevel, innerLevel, skyColor }: Daylight) {
     this.light.lampLevel.value = lampLevel;
     this.light.skyColor.value.setRGB(...skyColor);
-    const sky = Math.max(...skyColor) / 2.3;
-    this.light.lampShare.value = lampLevel / (lampLevel + sky || 1);
-    for (const e of this.emitters) {
-      e.colour.copy(e.unlit).multiply(this.light.skyColor.value);
-      e.colour.r += e.lit.r * lampLevel;
-      e.colour.g += e.lit.g * lampLevel;
-      e.colour.b += e.lit.b * lampLevel;
-    }
+    this.light.innerLevel.value = innerLevel;
+    // the shader adds each lamp's own light, by the room it is in
+    for (const e of this.emitters) e.colour.copy(e.unlit).multiply(this.light.skyColor.value);
   }
 
   /** A texture by name, shared, on the GPU once. `repeat` gets its own copy. */
@@ -165,17 +167,30 @@ export class Baker {
       const [x, y, z] = r.emit;
       const glow = new Color(x, y, z).multiplyScalar(r.power ?? 1);
       const own = (colour: Color, unlit: number) =>
-        this.emitters.push({ colour, lit: glow.clone(), unlit: new Color(r.color).multiplyScalar(unlit) });
+        this.emitters.push({ colour, unlit: new Color(r.color).multiplyScalar(unlit) });
+      const wire = (s: WebGLProgramParametersWithUniforms) => {
+        Object.assign(s.uniforms, this.light, { lampGlow: { value: glow } });
+        s.vertexShader = s.vertexShader
+          .replace("#include <common>", `#include <common>\n${HOUSE_Z.vertex}`)
+          .replace("#include <begin_vertex>", `#include <begin_vertex>\n${HOUSE_Z.place}`);
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec3 lampGlow; ${HOUSE_Z.fragment}`);
+      };
       if (!SHADE.test(name)) {
-        const lamp = new MeshBasicMaterial({ color: glow, side: DoubleSide });
+        const lamp = new MeshBasicMaterial({ color: glow.clone(), side: DoubleSide });
+        lamp.onBeforeCompile = (s) => {
+          wire(s);
+          s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "diffuseColor.rgb += lampGlow * lampsHere();");
+        };
+        lamp.customProgramCacheKey = () => "lamp";
         own(lamp.color, 0.14);
         return lamp;
       }
-      const shade = new MeshStandardMaterial({ color: "#000", roughness: 1, envMapIntensity: 0, emissive: glow, side: DoubleSide });
+      const shade = new MeshStandardMaterial({ color: "#000", roughness: 1, envMapIntensity: 0, emissive: glow.clone(), side: DoubleSide });
       shade.onBeforeCompile = (s) => {
+        wire(s);
         s.fragmentShader = s.fragmentShader.replace(
           "#include <emissivemap_fragment>",
-          "totalEmissiveRadiance *= mix(0.22, 1.0, pow(saturate(dot(normal, normalize(vViewPosition))), 0.9));",
+          "totalEmissiveRadiance = (totalEmissiveRadiance + lampGlow * lampsHere()) * mix(0.22, 1.0, pow(saturate(dot(normal, normalize(vViewPosition))), 0.9));",
         );
       };
       shade.customProgramCacheKey = () => "shade";
@@ -287,15 +302,15 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
     });
     const lm = kind === "lm";
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\n${lm ? "attribute vec2 bakedUv; varying vec2 vBaked;" : "attribute vec4 baked; attribute vec4 bakedSky; varying vec3 vBaked; varying vec3 vBakedSky;"}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${lm ? "vBaked = bakedUv;" : "vBaked = baked.rgb; vBakedSky = bakedSky.rgb;"}`);
+      .replace("#include <common>", `#include <common>\n${HOUSE_Z.vertex}\n${lm ? "attribute vec2 bakedUv; varying vec2 vBaked;" : "attribute vec4 baked; attribute vec4 bakedSky; varying vec3 vBaked; varying vec3 vBakedSky;"}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${HOUSE_Z.place}\n${lm ? "vBaked = bakedUv;" : "vBaked = baked.rgb; vBakedSky = bakedSky.rgb;"}`);
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
         ${lm ? "uniform sampler2D bakedMap; uniform sampler2D bakedSkyMap; varying vec2 vBaked;" : "varying vec3 vBaked; varying vec3 vBakedSky;"}
         uniform vec2 bakedCeil; uniform vec3 lampAt[${LAMPS}]; uniform vec3 lampPower[${LAMPS}]; uniform vec3 windowAt[2];
-        uniform float lampLevel; uniform vec3 skyColor; uniform float lampShare;
+        uniform vec3 skyColor; ${HOUSE_Z.fragment}
         float most(vec3 v) { return max(v.r, max(v.g, v.b)); }
         // which way a small light lies, and how much of it arrives
         vec4 from_(vec3 at) {
@@ -306,7 +321,9 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
       )
       .replace(
         "#include <lights_fragment_maps>",
-        `vec3 lampFell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
+        `float lampsOn = lampsHere();
+        float lampShare = lampsOn / max(lampsOn + most(skyColor) / 2.3, 1e-4);
+        vec3 lampFell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
         vec3 skyFell = ${lm ? "texture2D(bakedSkyMap, vBaked).rgb" : "vBakedSky"};
         ${
           lm
@@ -326,7 +343,7 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
           float w = max(p.r, p.g);
           toward += l.xyz * w; total += w;
           float facing = saturate(dot(geometryNormal, l.xyz)) * step(0.0, dot(nonPerturbedNormal, l.xyz));
-          reflectedLight.directSpecular += p * lampLevel * facing * lampSeen * min(BRDF_GGX(l.xyz, geometryViewDir, geometryNormal, material), vec3(6.0));
+          reflectedLight.directSpecular += p * lampsOn * facing * lampSeen * min(BRDF_GGX(l.xyz, geometryViewDir, geometryNormal, material), vec3(6.0));
         }
         toward /= total;
         vec4 w0 = from_(windowAt[0]); vec4 w1 = from_(windowAt[1]);
@@ -339,7 +356,7 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
         // how open each place is, without their colour.
         float open_ = dot(lampFell, vec3(0.3, 0.5, 0.2));
         skyFell += ${FILL.toFixed(2)} * open_ / (0.45 + open_);
-        irradiance += (lampFell * lampLevel + skyFell * skyColor) * PI${glass ? " * 0.4" : ""};
+        irradiance += (lampFell * lampsOn + skyFell * skyColor) * PI${glass ? " * 0.4" : ""};
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(seen, 1.0, ${glass ? "1.0" : "0.1"}) * mix(0.65, 1.0, metalnessFactor);
         #endif`,

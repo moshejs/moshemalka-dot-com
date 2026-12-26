@@ -1767,6 +1767,8 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
 .c-spot:focus-visible { background: #21140d; }
 @container (max-aspect-ratio: 1/1) {
   .c-spot { --x: var(--tx); --y: var(--ty); --half: 52px; padding: 4px 11px; }
+  /* the longest title, with its arrow */
+  .c-spot[data-spot="stairs"] { --half: 80px; }
   .c-spot__object { display: none; }
   .c-home__hint { display: block; }
   /* A phone sees a slice of the room. The label of a thing outside it waits at

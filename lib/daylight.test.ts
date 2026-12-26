@@ -1,7 +1,7 @@
-import { PHASES, STILL_LIGHT, daylight, shiftFor, sunAt, type Daylight } from "./daylight";
+import { PHASES, STILL_LIGHT, daylight, innerShare, shiftFor, sunAt, type Daylight } from "./daylight";
 
 const at = (iso: string) => daylight(new Date(iso));
-const numbers = (d: Daylight) => [d.lampLevel, ...d.skyColor, ...PHASES.map((p) => d.city[p])];
+const numbers = (d: Daylight) => [d.lampLevel, d.innerLevel, ...d.skyColor, ...PHASES.map((p) => d.city[p])];
 
 describe("daylight", () => {
   // timeanddate.com-style checks: the sun's centre is 0.83 below at the listed minute
@@ -52,6 +52,17 @@ describe("daylight", () => {
     expect(early[2]).toBeGreaterThan(early[0]); // blue first
     const later = at("2026-12-21T07:35:00-05:00").skyColor;
     expect(later[0]).toBeGreaterThan(later[2]); // then warm
+  });
+
+  // the front hall and the kitchen have no window: by day they looked like evening
+  it("keeps some lamps on by day where there is little window", () => {
+    expect(at("2026-12-21T12:00:00-05:00").innerLevel).toBeGreaterThan(0.4);
+    expect(at("2026-06-21T13:00:00-04:00").innerLevel).toBeGreaterThan(0.4);
+    for (const t of ["02:00", "18:00", "23:30"]) {
+      const d = at(`2026-12-21T${t}:00-05:00`);
+      expect([t, d.innerLevel]).toEqual([t, d.lampLevel]);
+    }
+    expect([innerShare(-3), innerShare(1), innerShare(4.4), innerShare(7.5)]).toEqual([0, 0, 1, 1]);
   });
 
   it("turns the lamps down late, with a little blue from the city", () => {
