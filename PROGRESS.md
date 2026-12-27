@@ -11,6 +11,8 @@ owner's direction `PRODUCT.md`.
 - The dark slits along the bedroom ceiling were in the daylight map, not the model: a
   texel half under the wall was kept with half its light. `bake.py` now leaves those
   out and fills them along their own surface. It helps every edge in the house.
+  Faces too narrow for light-map points of their own (`slim()`) take the average of
+  the ones around them, or the gaps between drawers come out black.
 - Kitchen stools and pendant remodelled round; stools have a stitched seam.
 - Suit jackets slimmer, with quiet folds and cut-away fronts; light on cloth is evened
   out after the bake (`SOFT` in `bake.py`), which is what made it look lumpy.

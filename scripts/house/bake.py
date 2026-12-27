@@ -159,12 +159,37 @@ def lit(lamps, sky):
     """Which points are not buried in something: some light gets to them."""
     return (lamps.max(-1) > 0.0015) | (sky.max(-1) > 0.02)
 
-def mend(px, used, ok, some, reach):
+def slim(uv, size):
+    """The texels that light a face too narrow to have any of its own."""
+    m = np.zeros((size, size), bool)
+    e = uv - np.roll(uv, 1, 1)
+    long = np.sqrt((e ** 2).sum(-1)).max(1)
+    high = np.abs(e[:, 0, 0] * e[:, 1, 1] - e[:, 0, 1] * e[:, 1, 0]) / np.maximum(long, 1e-9)
+    for tri in uv[(high * size < 1.5) & (long * size > 4)]:
+        n = int(np.ptp(tri, 0).max() * size * 2) + 2
+        a = np.linspace(0, 1, n)[:, None]
+        for p, q in ((0, 1), (1, 2), (2, 0)):
+            at = np.floor((tri[p] + a * (tri[q] - tri[p])) * (size, -size) + (-0.5, size - 0.5)).astype(int)
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                m[(at[:, 1] + dy).clip(0, size - 1), (at[:, 0] + dx).clip(0, size - 1)] = True
+    return m
+
+def lm_faces(ob):
+    """Where each triangle lies on the light map."""
+    me = ob.data
+    me.calc_loop_triangles()
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("loops", tri)
+    l = np.empty(len(me.loops) * 2, np.float32); me.uv_layers["LM"].data.foreach_get("uv", l)
+    return l.reshape(-1, 2)[tri].reshape(-1, 3, 2)
+
+def mend(px, used, ok, some, thin, reach):
     """Light for every texel. Those buried close to a lit one, `reach` texels at
     most, go on from it, along their own surface and never from the island next
     door. One with nothing whole on it, like the side of a drawer in a narrow
     gap, goes on from `some`, what light it has; a face buried whole stays dark;
-    and the gaps between islands continue whichever is nearest."""
+    and the gaps between islands continue whichever is nearest. A `thin` face may
+    share the texels of a buried one: it takes at least
+    the average of the thin faces about."""
     out, known = px.copy(), ok.copy()
     def spread():
         for _ in range(reach):
@@ -178,6 +203,12 @@ def mend(px, used, ok, some, reach):
     spread()
     known |= used & some
     spread()
+    missed = thin & used & (px.max(-1) < 0.01)
+    b = reach * 16
+    w = (thin & used & ~missed).reshape(len(out) // b, b, len(out) // b, b)
+    n = w.sum((1, 3))
+    mean = (out.reshape(*w.shape, 3) * w[..., None]).sum((1, 3)) / np.maximum(n, 1)[..., None]
+    out[missed] = np.maximum(out, fill(mean, n > 0).repeat(b, 0).repeat(b, 1))[missed]
     return fill(out, used)
 
 def beside(m):
@@ -276,7 +307,7 @@ def heal(me):
             l[soft] = ((l + np.stack([np.bincount(a, l[b, k], len(ok)) / n for k in range(3)], 1)) / 2)[soft]
     return ls
 
-def keep_maps(maps, q):
+def keep_maps(maps, faces, q):
     """Mends both layers of each floor and stores them for light.mjs."""
     k = q["size"] // q["sky"]
     for zone in ("down", "up"):
@@ -294,7 +325,7 @@ def keep_maps(maps, q):
         for name, px, all_, good, some in (("light", lamps, used, ok, lamplit), ("sky", sky, used2, ok2, skylit)):
             print("LIGHT", zone, name, "covers %.2f, lit %.2f" % (used.mean(), good.mean()), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[good], [50, 99, 100])))
             # stored as a square root, which spends the bits where dark rooms need them
-            enc = np.sqrt(mend(ease(px), all_, good, some, max(3, len(px) // 256)) / CEIL).clip(0, 1)
+            enc = np.sqrt(mend(ease(px), all_, good, some, slim(faces[zone], len(px)), max(3, len(px) // 256)) / CEIL).clip(0, 1)
             (enc * 65535).astype("<u2").tofile(f"{q['raw']}/{zone}-{name}.raw")
 
 def run(quick=False):
@@ -334,7 +365,7 @@ def run(quick=False):
             else:
                 maps[zone, layer] = bake_map(ob, f"{zone}-{layer}", size, q["texel"])
             print("BAKE", zone, kind, layer, "%.0fs" % (time.time() - t))
-    keep_maps(maps, q)
+    keep_maps(maps, {zone: lm_faces(made[zone, "lm"]) for zone in ("down", "up")}, q)
     for zone in ("down", "up"):
         export(zone, {k: o for (z, k), o in made.items() if z == zone}, q["out"])
     subprocess.check_call(["node", "scripts/house/light.mjs", q["raw"], q["out"], str(q["size"]), str(q["sky"])])
