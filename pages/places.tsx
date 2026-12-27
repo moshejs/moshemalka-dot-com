@@ -1,4 +1,5 @@
 import type { GetStaticProps } from "next";
+import Link from "next/link";
 import { Page } from "@/components/site/Page";
 import { SITE_URL } from "@/components/site/parts";
 import places from "@/data/places.json";
@@ -49,6 +50,8 @@ export default function PlacesPage({ year }: Props) {
             creator: { "@id": `${SITE_URL}/#person` },
             creditText: "Moshe Malka",
             copyrightNotice: "© Moshe Malka",
+            license: `${SITE_URL}/places#license`,
+            acquireLicensePage: `${SITE_URL}/contact`,
           })),
         },
       ]}
@@ -85,6 +88,9 @@ export default function PlacesPage({ year }: Props) {
       </div>
       <p className="c-places__rest">
         Also been to {UNPICTURED.join(" and ")}. Planned and missed: {MISSED.join(", ")}.
+      </p>
+      <p className="c-places__rest" id="license">
+        All photographs © Moshe Malka. To use one, <Link href="/contact">ask me first</Link>.
       </p>
     </Page>
   );
