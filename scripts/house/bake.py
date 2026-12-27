@@ -18,6 +18,7 @@ from common import BACK, BACK2, F, FRONT, MATS, X
 
 CEIL = 2.0  # brightest light kept, in every file; CEIL in light.mjs
 KNEE = 1.2  # above this it is eased towards CEIL, so that a wall by a lamp keeps its shape and colour
+DIM = 0.04  # the most light a gap too narrow for the map is given; see mend()
 SOFT = {"bed-navy", "bed-charcoal", "bed-quilt", "kitchen-seat"}  # see heal()
 ORIGIN, EXTENT = (-4.5, -0.5, -8.5), 17.0  # metres the positions are quantised over
 # atlas px for lamps and sky, samples per texel and per vertex, px between islands
@@ -182,34 +183,39 @@ def lm_faces(ob):
     l = np.empty(len(me.loops) * 2, np.float32); me.uv_layers["LM"].data.foreach_get("uv", l)
     return l.reshape(-1, 2)[tri].reshape(-1, 3, 2)
 
-def mend(px, used, ok, some, thin, reach):
+def spread(px, known, where, reach):
+    """Carries the light of the `known` texels on over `where`, one texel at a
+    time and never across a gap. Returns it, and how far it got."""
+    out, known = px.copy(), known.copy()
+    sides = lambda m: m[:-2, 1:-1] + m[2:, 1:-1] + m[1:-1, :-2] + m[1:-1, 2:]
+    for _ in range(reach):
+        k = np.pad(known, 1).astype(np.float32)
+        v = np.pad(out, ((1, 1), (1, 1), (0, 0))) * k[..., None]
+        n = sides(k)
+        new = where & ~known & (n > 0)
+        out[new] = sides(v)[new] / n[new][:, None]
+        known[new] = True
+    return out, known
+
+def mend(px, used, ok, half, thin, reach):
     """Light for every texel. Those buried close to a lit one, `reach` texels at
-    most, go on from it, along their own surface and never from the island next
-    door. One with nothing whole on it, like the side of a drawer in a narrow
-    gap, goes on from `some`, what light it has; a face buried whole stays dark;
-    and the gaps between islands continue whichever is nearest. A `thin` face may
-    share the texels of a buried one: it takes at least
-    the average of the thin faces about."""
-    out, known = px.copy(), ok.copy()
-    def spread():
-        for _ in range(reach):
-            k = np.pad(known, 1).astype(np.float32)
-            v = np.pad(out, ((1, 1), (1, 1), (0, 0))) * k[..., None]
-            sides = lambda m: m[:-2, 1:-1] + m[2:, 1:-1] + m[1:-1, :-2] + m[1:-1, 2:]
-            n = sides(k)
-            new = used & ~known & (n > 0)
-            out[new] = sides(v)[new] / n[new][:, None]
-            known[new] = True
-    spread()
-    known |= used & some
-    spread()
+    most, go on from it along their own surface; a face buried whole stays dark, which is what
+    draws the gaps round doors and between boards. The `half` lit are
+    redone from the wholly lit. A `thin` face may share the texels of a buried one, and
+    would come out black: it gets a little of the light about, never more than
+    DIM, or the gaps would shine. Between islands each runs on a few texels."""
+    out = spread(px, ok, used, reach)[0]
+    along, got = spread(px, ok & ~half, used, reach // 2)
+    out[half & got] = along[half & got]
     missed = thin & used & (px.max(-1) < 0.01)
     b = reach * 16
     w = (thin & used & ~missed).reshape(len(out) // b, b, len(out) // b, b)
     n = w.sum((1, 3))
     mean = (out.reshape(*w.shape, 3) * w[..., None]).sum((1, 3)) / np.maximum(n, 1)[..., None]
-    out[missed] = np.maximum(out, fill(mean, n > 0).repeat(b, 0).repeat(b, 1))[missed]
-    return fill(out, used)
+    about = fill(mean, n > 0).repeat(b, 0).repeat(b, 1)
+    out[missed] = np.maximum(out, np.minimum(0.4 * about, DIM))[missed]
+    out[~used] = fill(*spread(out, used, ~used, max(3, reach // 3)))[~used]
+    return out
 
 def beside(m):
     """Those texels and the ones touching them."""
@@ -312,20 +318,19 @@ def keep_maps(maps, faces, q):
     k = q["size"] // q["sky"]
     for zone in ("down", "up"):
         (lamps, used), (sky, used2) = maps[zone, "lamps"], maps[zone, "sky"]
-        # A texel half under something is half dark, and would draw a line there.
-        # The sky's texels are the bigger: each map leaves out its own, and the
-        # sky those with anything buried in them, or half of its dark gets kept.
-        coarse = lambda m: m.reshape(len(sky), k, len(sky), k).any((1, 3))
-        lamplit, skylit = lit(lamps, 0 * lamps), lit(0 * sky, sky)
-        whole = used2 & ~beside(used2 & ~(skylit | coarse(lamplit)))
-        buried = used & ~(lamplit | (whole & skylit).repeat(k, 0).repeat(k, 1))
-        # nor one its surface barely touches, which comes out black beside lit ones
-        ok = used & ~beside(buried) & (lamplit | ~beside(lamplit))
-        ok2 = whole & ~coarse(buried) & (skylit | ~beside(skylit))
-        for name, px, all_, good, some in (("light", lamps, used, ok, lamplit), ("sky", sky, used2, ok2, skylit)):
+        # a texel half under something is half dark, and would draw a line there
+        fine = lambda m: m.reshape(len(sky), k, len(sky), k)
+        light_ = lit(lamps, sky.repeat(k, 0).repeat(k, 1))
+        ok = used & ~beside(used & ~light_)
+        ok2 = used2 & fine(ok).any((1, 3))
+        # The sky's texels are the bigger, and may be half under what the lamps'
+        # are clear of: that is the dark slit along a ceiling.
+        dark = used2 & ~lit(0 * sky, sky) & ~fine(light_ & used).any((1, 3))
+        half = ok2 & (fine(used & ~ok).any((1, 3)) | beside(dark))
+        for name, px, all_, good, part in (("light", lamps, used, ok, used & False), ("sky", sky, used2, ok2, half)):
             print("LIGHT", zone, name, "covers %.2f, lit %.2f" % (used.mean(), good.mean()), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[good], [50, 99, 100])))
             # stored as a square root, which spends the bits where dark rooms need them
-            enc = np.sqrt(mend(ease(px), all_, good, some, slim(faces[zone], len(px)), max(3, len(px) // 256)) / CEIL).clip(0, 1)
+            enc = np.sqrt(mend(ease(px), all_, good, part, slim(faces[zone], len(px)), max(3, len(px) // 256)) / CEIL).clip(0, 1)
             (enc * 65535).astype("<u2").tofile(f"{q['raw']}/{zone}-{name}.raw")
 
 def run(quick=False):
