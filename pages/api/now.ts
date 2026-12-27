@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { turnedAway } from "@/lib/apiRequest";
 import {
   demoSnapshot,
   fetchOuraPublic,
@@ -11,7 +12,9 @@ export default async function handler(
   res: NextApiResponse<NowSnapshot>
 ) {
   // ?demo=<state> serves fixtures for local design work; never in production.
-  if (process.env.NODE_ENV !== "production" && typeof req.query.demo === "string") {
+  const dev = process.env.NODE_ENV !== "production";
+  if (turnedAway(req, res, dev ? { demo: true } : {})) return;
+  if (dev && typeof req.query.demo === "string") {
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json(demoSnapshot(req.query.demo));
   }

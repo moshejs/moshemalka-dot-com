@@ -63,21 +63,42 @@ export type NowSnapshot = {
 
 type CacheEntry<T> = { value: T; expiresAt: number };
 const cache = new Map<string, CacheEntry<unknown>>();
+const pending = new Map<string, Promise<unknown>>();
 
+/** Long enough to spare a provider that is down, short enough that one that
+    just recovered (or got connected) shows up on the next poll. */
+const MISS_MS = 5_000;
+
+/** Everyone who asks while an answer is on its way shares it. */
+function shared<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const running = pending.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const request = load().finally(() => pending.delete(key));
+  pending.set(key, request);
+  return request;
+}
+
+/** Never rejects: a loader that throws is a miss, so that one provider's
+    trouble can't take the other down with it. */
 async function cached<T>(
   key: string,
   ttlMs: number,
-  loader: () => Promise<T>
-): Promise<T> {
-  const hit = cache.get(key) as CacheEntry<T> | undefined;
-  const now = Date.now();
-  if (hit && hit.expiresAt > now) return hit.value;
-  const value = await loader();
-  // Don't pin a miss: a provider that just got connected (or recovered from
-  // an error) should show up on the next poll, not after the TTL.
-  if (value != null) cache.set(key, { value, expiresAt: now + ttlMs });
-  return value;
+  loader: () => Promise<T | null>
+): Promise<T | null> {
+  const hit = cache.get(key) as CacheEntry<T | null> | undefined;
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  return shared(key, async () => {
+    const value = await loader().catch((err) => {
+      console.error(`[${key}] failed:`, err);
+      return null;
+    });
+    cache.set(key, { value, expiresAt: Date.now() + (value == null ? MISS_MS : ttlMs) });
+    return value;
+  });
 }
+
+/** `fetch` that gives up, so a provider that hangs can't hold the answer. */
+const ask = (url: string, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(8_000) });
 
 /* ── Spotify ────────────────────────────────────────────────── */
 
@@ -88,7 +109,9 @@ const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 
 let spotifyAccessToken: { token: string; expiresAt: number } | null = null;
 
-async function getSpotifyAccessToken(): Promise<string | null> {
+const getSpotifyAccessToken = () => shared("spotify:token", loadSpotifyToken);
+
+async function loadSpotifyToken(): Promise<string | null> {
   const clientId = process.env.SPOTIFY_CLIENT_ID;
   const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
   const refreshToken = process.env.SPOTIFY_REFRESH_TOKEN;
@@ -105,7 +128,7 @@ async function getSpotifyAccessToken(): Promise<string | null> {
     refresh_token: refreshToken,
   });
 
-  const res = await fetch(SPOTIFY_TOKEN_URL, {
+  const res = await ask(SPOTIFY_TOKEN_URL, {
     method: "POST",
     headers: {
       Authorization: `Basic ${basic}`,
@@ -162,7 +185,7 @@ export async function fetchSpotifyNow(): Promise<SpotifyState | null> {
     if (!token) return null;
 
     try {
-      const live = await fetch(SPOTIFY_NOW_URL, {
+      const live = await ask(SPOTIFY_NOW_URL, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (live.status === 200) {
@@ -183,7 +206,7 @@ export async function fetchSpotifyNow(): Promise<SpotifyState | null> {
         console.error("[spotify] now-playing failed:", live.status);
       }
 
-      const recent = await fetch(SPOTIFY_RECENT_URL, {
+      const recent = await ask(SPOTIFY_RECENT_URL, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!recent.ok) {
@@ -239,7 +262,7 @@ export async function fetchSpotifyTop(range: SpotifyRange): Promise<SpotifyTop |
     if (!token) return null;
     try {
       const get = (kind: string) =>
-        fetch(`https://api.spotify.com/v1/me/top/${kind}?time_range=${range}&limit=5`, {
+        ask(`https://api.spotify.com/v1/me/top/${kind}?time_range=${range}&limit=5`, {
           headers: { Authorization: `Bearer ${token}` },
         });
       const [a, t] = await Promise.all([get("artists"), get("tracks")]);
@@ -335,7 +358,7 @@ async function ouraGet<T>(path: string, token: string, start: string, end: strin
   do {
     const params = new URLSearchParams({ start_date: start, end_date: end });
     if (next) params.set("next_token", next);
-    const res = await fetch(`${OURA_BASE}/${path}?${params}`, {
+    const res = await ask(`${OURA_BASE}/${path}?${params}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 401) throw new OuraUnauthorized(await res.text());
@@ -377,7 +400,8 @@ function redisConfig(): { url: string; token: string } | null {
 async function redis(command: string[]): Promise<string | null> {
   const cfg = redisConfig();
   if (!cfg) return null;
-  const res = await fetch(cfg.url, {
+  // a read may give up; a write must not, see refreshOura
+  const res = await (command[0] === "GET" ? ask : fetch)(cfg.url, {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.token}` },
     body: JSON.stringify(command),
@@ -402,6 +426,8 @@ async function refreshOura(refreshToken: string): Promise<OuraTokens | null> {
   const clientId = process.env.OURA_CLIENT_ID;
   const clientSecret = process.env.OURA_CLIENT_SECRET;
   if (!clientId || !clientSecret) return null;
+  // Not `ask`: the refresh token is spent once Oura has seen it, and giving up
+  // before the new pair is stored would mean connecting by hand again.
   const res = await fetch(OURA_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
