@@ -6,11 +6,12 @@ BAR = (-0.45, 0.35, 3.95)  # the peninsula's top: its two sides and its end
 TOP = 0.93
 COOK = (-1.21, -0.45)
 UP0, UP1, DEEP = 1.42, 2.42, 0.34  # cupboards on the wall: bottom, top of the doors, depth
-GAP = 0.0015
+GAP = 0.002  # half the gap between two doors
+EDGE = (0.0028, 2)  # how a door's edge is eased: radius and steps
 
 def door_z(x0, x1, y0, y1, z, handle=None, at=None, L=0.16):
     """A door in a front that faces -z. handle is the side it is on, seen in x."""
-    wood(x0 + GAP, x1 - GAP, y0 + GAP, y1 - GAP, z, z + 0.018)
+    wood(x0 + GAP, x1 - GAP, y0 + GAP, y1 - GAP, z, z + 0.018, *EDGE)
     if handle == "flat":
         pull((x0 + x1) / 2, at, z, L, "x")
     elif handle:
@@ -18,7 +19,7 @@ def door_z(x0, x1, y0, y1, z, handle=None, at=None, L=0.16):
 
 def door_x(z0, z1, y0, y1, x, handle=None, at=None, L=0.16, out=1):
     """The same in a front that faces +x, or -x."""
-    wood(x - 0.018 if out > 0 else x, x if out > 0 else x + 0.018, y0 + GAP, y1 - GAP, z0 + GAP, z1 - GAP)
+    wood(x - 0.018 if out > 0 else x, x if out > 0 else x + 0.018, y0 + GAP, y1 - GAP, z0 + GAP, z1 - GAP, *EDGE)
     if handle:
         pull(x, at, z0 + 0.032 if handle < 0 else z1 - 0.032, L, "y", (out, 0))
 
@@ -284,42 +285,45 @@ def stool(at, turn):
     d = [0]
     for a, b in zip(fine, fine[1:]):
         d.append(d[-1] + (b - a).length)
-    L, cells, steps = d[-1], 7, (0, 0.09, 0.26, 0.5, 0.74, 0.91)
-    stations = [(i + s) / cells for i in range(cells) for s in steps] + [1]
+    L, cells, steps = d[-1], 7, (0, 0.04, 0.12, 0.27, 0.5, 0.73, 0.88, 0.96)
+    ends = (0, 0.0015, 0.005, 0.01, 0.017, 0.026, 0.038, 0.052)
+    stations = sorted({round(t, 5) for t in [(i + s) / cells for i in range(cells) for s in steps] + [e / L for e in ends] + [1 - e / L for e in ends]})
     puff = lambda t: (4 * (t % 1) * (1 - t % 1)) ** 0.55 if 0 < t % 1 < 1 else 0
-    W, T = 0.4, 0.052
+    W, UP, LOW, ROUND = 0.194, 0.0145, -0.042, 0.052  # half its width, top and underside, corner radius
     cols = [(i + s) / 3 for i in range(3) for s in steps] + [1]
-    rings = []
+    bend = lambda e, r: math.sqrt(max(0, 1 - (1 - min(1, e / r)) ** 2))  # a quarter circle, 0 at the edge
     def at_s(s):
-        s = max(0, min(L, s))
         i = max(1, min(len(d) - 1, int(np.searchsorted(d, s))))
         f = (s - d[i - 1]) / (d[i] - d[i - 1])
         p = fine[i - 1].lerp(fine[i], f)
         t = (fine[min(i + 2, len(fine) - 1)] - fine[max(i - 3, 0)]).normalized()
         return p, Vector((t.y, -t.x, 0))  # points up from the seat, forward from the back
-    for k, st in enumerate(stations):
+    rings, welts = [], ([], [])
+    for st in stations:
         p, nrm = at_s(st * L)
-        end = min(st, 1 - st)
-        pinch = 0.5 + 0.5 * min(1, end / 0.02) ** 0.5
-        ring = []
-        for c in cols:
-            y = (c - 0.5) * W
-            edge = min(c, 1 - c)
-            up = T * 0.28 * pinch + (0.016 * puff(c * 3) * puff(st * cells) ** 0.8 if 0 < edge else 0) * pinch
-            if edge == 0:
-                up = T * 0.12 * pinch
-            ring.append(p + nrm * up + Vector((0, 0, y)))
-        for yy, v in ((0.5, -0.12), (0.497, -0.42), (0.48, -0.58), (0.25, -0.62), (-0.25, -0.62), (-0.48, -0.58), (-0.497, -0.42), (-0.5, -0.12)):
-            ring.append(p + nrm * T * v * pinch * 1.3 + Vector((0, 0, yy * W * 1.012)))
-        rings.append([(q.x, q.y, q.z) for q in ring])
+        e = min(st, 1 - st) * L
+        half = W - ROUND * (1 - bend(e, ROUND))
+        thick = 0.12 + 0.88 * bend(e, 0.02)
+        mid, r = (UP + LOW) / 2, (UP - LOW) / 2 * thick
+        put = lambda y, h: p + nrm * h + Vector((0, 0, y))
+        ring = [put((2 * c - 1) * half, mid + r + 0.016 * puff(c * 3) * puff(st * cells) ** 0.8 * thick) for c in cols]
+        for sgn in (1, -1):  # round one side, underneath, and up the other
+            arc_ = [put(sgn * (half + 0.012 * thick * math.cos(a)), mid + r * math.sin(a)) for a in (math.pi * (0.5 - j / 8) for j in range(1, 9))]
+            ring += arc_ if sgn > 0 else [put(0.0, mid - r)] + arc_[::-1]
+        rings.append([tuple(q) for q in ring])
+        for sgn, w in zip((1, -1), welts):
+            w.append(put(sgn * (half + 0.0035), mid + r - 0.0005))
     seat = ring_mesh(rings, "kitchen-seat", "seat", smooth=70)
+    # the seam round its edge
+    welt = sweep(welts[0] + welts[1][::-1] + welts[0][:1], 0.0024, "kitchen-seat", 6, "welt")
+    welt.matrix_basis = Matrix.Translation((0, 0, 0.68))
     seat.matrix_basis = Matrix.Translation((0, 0, 0.68))
-    obs = [seat]
+    obs = [seat, welt]
     obs.append(lathe([(0, 0.0), (0.198, 0.0), (0.2, 0.004), (0.197, 0.009), (0.16, 0.014), (0.07, 0.022), (0.038, 0.032), (0.032, 0.045), (0, 0.045)], (0, 0, 0), "mirror", 36))
     obs.append(lathe([(0, 0.03), (0.029, 0.03), (0.029, 0.4), (0.0265, 0.405), (0.019, 0.407), (0.019, 0.61), (0.035, 0.618), (0.04, 0.63), (0, 0.63)], (0, 0, 0), "mirror", 20))
     obs.append(box(0.2, 0.02, 0.2, (0, 0.636, 0), "black", 0.006, seg=2, bake="vc"))
     foot = [(0.0, 0.29, -0.03), (0.04, 0.287, -0.085), (0.11, 0.28, -0.118), (0.175, 0.276, -0.08), (0.196, 0.275, 0), (0.175, 0.276, 0.08), (0.11, 0.28, 0.118), (0.04, 0.287, 0.085), (0.0, 0.29, 0.03)]
-    obs.append(sweep(smooth_path(foot, 4), 0.0095, "mirror", 8))
+    obs.append(sweep(smooth_path(foot, 6), 0.0095, "mirror", 12))
     obs.append(lathe([(0.028, 0.27), (0.036, 0.272), (0.036, 0.308), (0.028, 0.31)], (0, 0, 0), "mirror", 20))
     obs.append(sweep(smooth_path([(0.0, 0.615, 0.03), (0.0, 0.612, 0.1), (0.01, 0.6, 0.17), (0.012, 0.585, 0.2)], 4), 0.0045, "mirror", 8))
     gather(obs, at, turn)
@@ -450,7 +454,7 @@ def build():
     mug((0.13, TOP, 4.62), 0.9)
     oranges(-1.52, 5.33)
     crock(-0.27, 5.52)
-    scan("modern_ceiling_lamp_01", (-0.9, H - 1.173 * 0.8, 3.1), 0, 0.8, ratio=0.5)
+    scan("modern_ceiling_lamp_01", (-0.9, H - 1.173 * 0.8, 3.1), 0, 0.8)
     light("POINT", (-0.9, 1.9, 3.1), 52.0, (1, 0.8, 0.58), 0.16)
     for z in (4.15, 4.8):  # lights let into the ceiling
         lathe([(0.042, H - 0.001), (0.046, H - 0.006), (0.062, H - 0.006), (0.066, H)], (-1.05, 0, z), "trim", 32)

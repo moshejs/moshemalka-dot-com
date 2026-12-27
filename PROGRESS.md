@@ -1,11 +1,24 @@
 # Progress: the house as his real apartment
 
-Merged and live since 2026-12-21 (pull requests 57 and 58). Branch
-`house/work-in-sight` (2026-12-26) labels the stairs "Work & projects", keeps some
-lamps on by day in the front hall, the kitchen and the den, and puts Gamatria and
-Hebrabic on the den's screens (`scripts/den-screens.mjs`).
+Merged since 2026-12-21 (pull requests 57, 58 and 59; 59 labelled the stairs "Work &
+projects", kept some lamps on by day in the inner rooms, and put Gamatria and Hebrabic
+on the den's screens). Branch `house/graphics` (2026-12-27) is about surfaces only.
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
+
+## Graphics (2026-12-27, `house/graphics`)
+
+- The dark slits along the bedroom ceiling were in the daylight map, not the model: a
+  texel half under the wall was kept with half its light. `bake.py` now leaves those
+  out and fills them along their own surface. It helps every edge in the house.
+  Faces too narrow for light-map points of their own (`slim()`) take the average of
+  the ones around them, or the gaps between drawers come out black.
+- Kitchen stools and pendant remodelled round; stools have a stitched seam.
+- Suit jackets slimmer, with quiet folds and cut-away fronts; light on cloth is evened
+  out after the bake (`SOFT` in `bake.py`), which is what made it look lumpy.
+- The bed cover is quilted in the model; cupboard fronts have a raised grain, eased
+  edges and a clearer gap.
+- Full bake: 602,431 triangles; `down.bin` 3.22 MB, `up.bin` 3.93 MB. All stills retaken.
 
 ## Done (2026-12-21)
 
@@ -35,9 +48,6 @@ four on all ten pages. Mobile: 100 in all but performance, which is 100 on `/` a
 
 ## Next
 
-- Graphics, needs Blender and a new bake: dark slits where the bedroom wall meets
-  the ceiling, angular outlines on the kitchen stools and pendant lamp, lumpy suit
-  jackets, a flat bed cover and flat kitchen cupboard fronts.
 - The MOSHE painting hangs at the owner's request; it is another artist's work, with
   a small illegible signature.
 - Not tried: a real phone, a window wider than 1440 px, waking a real laptop (a

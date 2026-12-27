@@ -39,8 +39,11 @@ const seam = (u, v) => {
 };
 await save(normals(1024, (u, v) => {
   const s = seam(u, v);
-  const pucker = Math.sin(u * T * 46 + Math.sin(v * T * 3) * 3) * Math.exp(-s * 7) * 0.45;
-  return 30 * Math.pow(Math.sin(s * Math.PI / 2), 0.5) + pucker + 0.7 * Math.sin((u * 3 + v * 5) * T + 2 * Math.sin(u * T * 2));
+  // gathered by the thread: short creases, uneven in length and strength
+  const pull = Math.max(0, 0.5 + 0.5 * Math.sin(u * T * 7 + Math.sin(v * T * 2) * 4) * Math.cos(u * T * 3 + v * T * 5));
+  const pucker = Math.sin(u * T * 31 + Math.sin(u * T * 5 + v * T * 3) * 2.6) * Math.exp(-s * (3 + 5 * pull)) * 0.75 * pull;
+  // the puffing itself is modelled, in bedroom.py: here only the stitched-down line
+  return 18 * Math.pow(Math.sin(s * Math.PI / 2), 0.4) + pucker + 0.7 * Math.sin((u * 3 + v * 5) * T + 2 * Math.sin(u * T * 2));
 }), "bed-quilt-nor");
 await save(grey(256, () => 0.94), "bed-quilt-rough");
 

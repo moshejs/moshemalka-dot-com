@@ -28,6 +28,8 @@ node scripts/room-poster.mjs http://localhost:3000            # stills, with the
   light made with `light(..., sky=True)` is daylight; every other light, and
   anything that glows, is a lamp. `PHASE=day` or `PHASE=night` previews one alone;
   the last two numbers given to `look.py` are how much of each.
+- Light by the vertex is noisy on fine meshes. Cloth named in `SOFT` in `bake.py` has
+  it evened out; add a new cloth there if it comes out blotchy.
 - Faces no camera can see are left out of the export, so bake again after
   moving a camera somewhere new.
 - The site draws only the front of a face, and Blender both: a sheet that faces in

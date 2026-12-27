@@ -18,6 +18,7 @@ from common import BACK, BACK2, F, FRONT, MATS, X
 
 CEIL = 2.0  # brightest light kept, in every file; CEIL in light.mjs
 KNEE = 1.2  # above this it is eased towards CEIL, so that a wall by a lamp keeps its shape and colour
+SOFT = {"bed-navy", "bed-charcoal", "bed-quilt", "kitchen-seat"}  # see heal()
 ORIGIN, EXTENT = (-4.5, -0.5, -8.5), 17.0  # metres the positions are quantised over
 # atlas px for lamps and sky, samples per texel and per vertex, px between islands
 FULL = dict(size=4096, sky=2048, texel=768, vertex=512, gap=8, out="public/house", raw=".house-assets")
@@ -158,16 +159,56 @@ def lit(lamps, sky):
     """Which points are not buried in something: some light gets to them."""
     return (lamps.max(-1) > 0.0015) | (sky.max(-1) > 0.02)
 
-def mend(px, used, ok, reach):
+def slim(uv, size):
+    """The texels that light a face too narrow to have any of its own."""
+    m = np.zeros((size, size), bool)
+    e = uv - np.roll(uv, 1, 1)
+    long = np.sqrt((e ** 2).sum(-1)).max(1)
+    high = np.abs(e[:, 0, 0] * e[:, 1, 1] - e[:, 0, 1] * e[:, 1, 0]) / np.maximum(long, 1e-9)
+    for tri in uv[(high * size < 1.5) & (long * size > 4)]:
+        n = int(np.ptp(tri, 0).max() * size * 2) + 2
+        a = np.linspace(0, 1, n)[:, None]
+        for p, q in ((0, 1), (1, 2), (2, 0)):
+            at = np.floor((tri[p] + a * (tri[q] - tri[p])) * (size, -size) + (-0.5, size - 0.5)).astype(int)
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                m[(at[:, 1] + dy).clip(0, size - 1), (at[:, 0] + dx).clip(0, size - 1)] = True
+    return m
+
+def lm_faces(ob):
+    """Where each triangle lies on the light map."""
+    me = ob.data
+    me.calc_loop_triangles()
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("loops", tri)
+    l = np.empty(len(me.loops) * 2, np.float32); me.uv_layers["LM"].data.foreach_get("uv", l)
+    return l.reshape(-1, 2)[tri].reshape(-1, 3, 2)
+
+def mend(px, used, ok, some, thin, reach):
     """Light for every texel. Those buried close to a lit one, `reach` texels at
-    most, go on from it; a face buried whole stays dark; and the gaps between
-    islands continue whichever is nearest."""
-    near = ok
-    for _ in range(reach):
-        near = beside(near) & used
-    out = fill(px, ok)
-    far = used & ~near
-    out[far] = px[far]
+    most, go on from it, along their own surface and never from the island next
+    door. One with nothing whole on it, like the side of a drawer in a narrow
+    gap, goes on from `some`, what light it has; a face buried whole stays dark;
+    and the gaps between islands continue whichever is nearest. A `thin` face may
+    share the texels of a buried one: it takes at least
+    the average of the thin faces about."""
+    out, known = px.copy(), ok.copy()
+    def spread():
+        for _ in range(reach):
+            k = np.pad(known, 1).astype(np.float32)
+            v = np.pad(out, ((1, 1), (1, 1), (0, 0))) * k[..., None]
+            sides = lambda m: m[:-2, 1:-1] + m[2:, 1:-1] + m[1:-1, :-2] + m[1:-1, 2:]
+            n = sides(k)
+            new = used & ~known & (n > 0)
+            out[new] = sides(v)[new] / n[new][:, None]
+            known[new] = True
+    spread()
+    known |= used & some
+    spread()
+    missed = thin & used & (px.max(-1) < 0.01)
+    b = reach * 16
+    w = (thin & used & ~missed).reshape(len(out) // b, b, len(out) // b, b)
+    n = w.sum((1, 3))
+    mean = (out.reshape(*w.shape, 3) * w[..., None]).sum((1, 3)) / np.maximum(n, 1)[..., None]
+    out[missed] = np.maximum(out, fill(mean, n > 0).repeat(b, 0).repeat(b, 1))[missed]
     return fill(out, used)
 
 def beside(m):
@@ -253,7 +294,39 @@ def heal(me):
                 s = np.bincount(a, l[b, k] * ok[b], len(ok))
                 l[new, k] = s[new] / n[new]
         ok |= new
+    # Soft things have many small faces, and the chance in each point's light shows
+    # on them as blotches. Light on cloth changes slowly: even it out.
+    soft = np.zeros(len(ok), bool)
+    slots = [s.name.split(".")[0] in SOFT for s in me.materials]
+    for p in me.polygons:
+        if slots[p.material_index]:
+            soft[list(p.vertices)] = True
+    n = np.maximum(np.bincount(a, minlength=len(ok)), 1)
+    for l in ls if soft.any() else ():
+        for _ in range(6):
+            l[soft] = ((l + np.stack([np.bincount(a, l[b, k], len(ok)) / n for k in range(3)], 1)) / 2)[soft]
     return ls
+
+def keep_maps(maps, faces, q):
+    """Mends both layers of each floor and stores them for light.mjs."""
+    k = q["size"] // q["sky"]
+    for zone in ("down", "up"):
+        (lamps, used), (sky, used2) = maps[zone, "lamps"], maps[zone, "sky"]
+        # A texel half under something is half dark, and would draw a line there.
+        # The sky's texels are the bigger: each map leaves out its own, and the
+        # sky those with anything buried in them, or half of its dark gets kept.
+        coarse = lambda m: m.reshape(len(sky), k, len(sky), k).any((1, 3))
+        lamplit, skylit = lit(lamps, 0 * lamps), lit(0 * sky, sky)
+        whole = used2 & ~beside(used2 & ~(skylit | coarse(lamplit)))
+        buried = used & ~(lamplit | (whole & skylit).repeat(k, 0).repeat(k, 1))
+        # nor one its surface barely touches, which comes out black beside lit ones
+        ok = used & ~beside(buried) & (lamplit | ~beside(lamplit))
+        ok2 = whole & ~coarse(buried) & (skylit | ~beside(skylit))
+        for name, px, all_, good, some in (("light", lamps, used, ok, lamplit), ("sky", sky, used2, ok2, skylit)):
+            print("LIGHT", zone, name, "covers %.2f, lit %.2f" % (used.mean(), good.mean()), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[good], [50, 99, 100])))
+            # stored as a square root, which spends the bits where dark rooms need them
+            enc = np.sqrt(mend(ease(px), all_, good, some, slim(faces[zone], len(px)), max(3, len(px) // 256)) / CEIL).clip(0, 1)
+            (enc * 65535).astype("<u2").tofile(f"{q['raw']}/{zone}-{name}.raw")
 
 def run(quick=False):
     q = QUICK if quick else FULL
@@ -292,18 +365,7 @@ def run(quick=False):
             else:
                 maps[zone, layer] = bake_map(ob, f"{zone}-{layer}", size, q["texel"])
             print("BAKE", zone, kind, layer, "%.0fs" % (time.time() - t))
-    k = q["size"] // q["sky"]
-    for zone in ("down", "up"):
-        (lamps, used), (sky, used2) = maps[zone, "lamps"], maps[zone, "sky"]
-        light_ = lit(lamps, sky.repeat(k, 0).repeat(k, 1))
-        # a texel half under something is half dark, and would draw a line there
-        ok = used & ~beside(used & ~light_)
-        ok2 = used2 & ok.reshape(len(sky), k, len(sky), k).any((1, 3))
-        for name, px, all_, good in (("light", lamps, used, ok), ("sky", sky, used2, ok2)):
-            print("LIGHT", zone, name, "covers %.2f, lit %.2f" % (used.mean(), good.mean()), "p50 %.3f p99 %.3f max %.2f" % tuple(np.percentile(px[good], [50, 99, 100])))
-            # stored as a square root, which spends the bits where dark rooms need them
-            enc = np.sqrt(mend(ease(px), all_, good, max(3, len(px) // 256)) / CEIL).clip(0, 1)
-            (enc * 65535).astype("<u2").tofile(f"{q['raw']}/{zone}-{name}.raw")
+    keep_maps(maps, {zone: lm_faces(made[zone, "lm"]) for zone in ("down", "up")}, q)
     for zone in ("down", "up"):
         export(zone, {k: o for (z, k), o in made.items() if z == zone}, q["out"])
     subprocess.check_call(["node", "scripts/house/light.mjs", q["raw"], q["out"], str(q["size"]), str(q["sky"])])
