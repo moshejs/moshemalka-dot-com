@@ -109,8 +109,32 @@ def bed():
     quilt = drape(2.36, 2.46, (BX - 0.12, F + 0.8, BZ), "bed-quilt", under, 90, 0.024, 0.02, stiff=12, relax=3, slack=0.05)
     for o in under:
         bpy.data.objects.remove(o)
-    thin(quilt, 0.45)
+    quilting(quilt)
+    thin(quilt, 0.3)
     skirt(BX - 1.045, X - 0.1, BZ - 0.835, BZ + 0.835, F + 0.012, F + 0.44)
+
+def quilting(ob):
+    """Fills the settled cloth out between its seams, which art-bedroom.mjs draws."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    ob.modifiers.remove(ob.modifiers["sm"])
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=1.0)
+    bm.normal_update()
+    lay, T = bm.loops.layers.uv["UVMap"], math.tau
+    move = {}
+    for v in bm.verts:
+        u, w = v.link_loops[0][lay].uv
+        p = (1 - w + 0.07 * math.sin(u * T) + 0.025 * math.sin(u * T * 2 + 1)) * 4
+        s = abs(p - round(p)) * 2  # 0 on a seam, 1 half way between
+        fat = 0.85 + 0.5 * noise.noise(Vector((u * 5, w * 5, 4)))
+        move[v] = v.normal * (0.017 * fat * math.sin(s * math.pi / 2) ** 0.75 + 0.004 * noise.noise(Vector((u * 9, w * 16, 2))) * s)
+    for v, m in move.items():
+        v.co += m
+    bm.to_mesh(me)
+    bm.free()
 
 def skirt(x0, x1, z0, z1, y0, y1):
     """White cotton to the floor, on the three sides that show."""
@@ -374,13 +398,15 @@ def jacket(M, mat, seed):
         close = min(1, (v / 0.16)) ** 0.5  # drawn together along the shoulder seam
         y = math.copysign(abs(s) ** 0.8, s) * d * close
         # it hangs: long soft folds, more of them toward the hem
-        fold = 0.007 * noise.noise(Vector((ux * 4.5 + seed * 5, z * 1.1, 2 + (s > 0) * 4))) + 0.0025 * noise.noise(Vector((ux * 13, z * 1.6 + ux * 2, seed)))
+        fold = 0.005 * noise.noise(Vector((ux * 3.2 + seed * 5, z * 0.7, 2 + (s > 0) * 4)))
         fold *= clamp(v * 3) * (0.6 + 0.6 * v)
         if s > 0:  # the seam down the back, opening into the vent
             fold -= (0.0022 + 0.005 * S3(clamp((v - 0.66) / 0.1))) * math.exp(-(ux / 0.035) ** 2) * clamp(v * 8)
+        # the fronts are cut away in a curve below the last button
+        z += 0.05 * max(0, -s) ** 2 * math.exp(-(ux / 0.24) ** 2) * v ** 9
         return (ux * w, y * (1 + fold * 2) + math.copysign(fold, y or 1), z)
-    N = 72
-    rows = [[shell(i / N * math.tau, v) for i in range(N)] for v in (0, 0.012, 0.03, 0.06, 0.1, 0.15, *np.linspace(0.2, 0.985, 24), 1.0)]
+    N = 104
+    rows = [[shell(i / N * math.tau, v) for i in range(N)] for v in (0, 0.012, 0.03, 0.06, 0.1, 0.15, *np.linspace(0.19, 0.985, 36), 1.0)]
     # turn the hem in, so there is an inside to see
     rows.append([(x * 0.965, y * 0.86, z + 0.004) for x, y, z in rows[-1]])
     rows.append([(x * 0.95, y * 0.82, z + 0.07) for x, y, z in rows[-2]])
@@ -422,9 +448,9 @@ def jacket(M, mat, seed):
     rows = [[front(x, -0.205 + 0.1 * (x - 0.1) - h, 0.004) for x in np.linspace(0.085, 0.16, 6)] for h in (0, 0.02)]
     sheet(rows, mat, "pocket", M, solid=0.003)
     # the front edge, wearer's left over right, curving away below the buttons
-    edge = [(-0.006 + 0.0 * t, Q + (-0.5 - Q) * t) for t in np.linspace(0, 1, 9)] + [(-0.006 + 0.075 * t ** 2.4, -0.5 + (HEM + 0.012 + 0.5) * t) for t in np.linspace(0.06, 1, 16)]
+    edge = [(-0.006 + 0.0 * t, Q + (-0.5 - Q) * t) for t in np.linspace(0, 1, 9)] + [(-0.006 + 0.012 * t ** 2, -0.5 + (HEM + 0.068 + 0.5) * t) for t in np.linspace(0.06, 1, 16)]
     a = [front(x, z, 0.002) for x, z in edge]
-    b = [front(x - 0.0035 - 0.052 * clamp((-z - 0.56) / 0.17) ** 2, z, 0.002) for x, z in edge]
+    b = [front(x - 0.0032, z, 0.002) for x, z in edge]
     swatch(sheet([a, b], "bed-print", "edge", M, smooth=180), INK)
     for z in (Q - 0.012, Q - 0.112):
         p = front(0.008, z, 0.006)
@@ -450,11 +476,11 @@ def sleeve(M, mat, s, sh, seed):
     shoulder's slope, rolls over the sleevehead and hangs, pressed flat."""
     # how far along; its outer edge (x, z); its inner edge (x, z), inside the body
     # at first; half its width front to back; and how far forward its middle is
-    line = [(0.00, 0.140, -0.048, 0.140, -0.200, 0.050, 0.000), (0.05, 0.172, -0.0585, 0.150, -0.204, 0.060, 0.000),
-            (0.10, 0.200, -0.071, 0.158, -0.210, 0.068, 0.000), (0.15, 0.220, -0.090, 0.164, -0.218, 0.073, 0.000),
-            (0.20, 0.232, -0.118, 0.168, -0.230, 0.076, -0.001), (0.27, 0.239, -0.165, 0.173, -0.250, 0.077, -0.002),
-            (0.36, 0.241, -0.235, 0.180, -0.285, 0.074, -0.004), (0.50, 0.239, -0.345, 0.187, -0.365, 0.067, -0.012),
-            (0.65, 0.236, -0.450, 0.189, -0.456, 0.062, -0.024), (0.82, 0.233, -0.560, 0.190, -0.560, 0.057, -0.038), (1.00, 0.230, -0.665, 0.190, -0.665, 0.053, -0.052)]
+    line = [(0.00, 0.140, -0.050, 0.140, -0.190, 0.044, 0.000), (0.05, 0.170, -0.0610, 0.149, -0.196, 0.052, 0.000),
+            (0.10, 0.194, -0.074, 0.156, -0.203, 0.058, 0.000), (0.15, 0.211, -0.094, 0.161, -0.213, 0.062, 0.000),
+            (0.20, 0.221, -0.121, 0.165, -0.227, 0.064, -0.001), (0.27, 0.228, -0.167, 0.169, -0.250, 0.065, -0.002),
+            (0.36, 0.232, -0.235, 0.174, -0.287, 0.063, -0.004), (0.50, 0.234, -0.345, 0.180, -0.366, 0.058, -0.011),
+            (0.65, 0.234, -0.450, 0.184, -0.456, 0.054, -0.022), (0.82, 0.233, -0.560, 0.187, -0.560, 0.050, -0.036), (1.00, 0.231, -0.665, 0.189, -0.665, 0.047, -0.050)]
     col = list(zip(*line))
     def at(t, a):
         """a goes round from the outer edge: a quarter turn is the back of the arm."""
@@ -463,11 +489,11 @@ def sleeve(M, mat, s, sh, seed):
         c, q = math.copysign(abs(c) ** 0.8, c), math.copysign(abs(q) ** 0.92, q)
         hang = clamp((t - 0.12) / 0.25)
         # two or three long folds down it, and a few short ones inside the elbow
-        n = 0.0045 * noise.noise(Vector((c * 0.9 + s * 3, q * 2.2 + seed * 4, t * 2.4))) * hang
-        n += 0.0028 * math.sin(t * 46 + q * 2.2 + seed) * math.exp(-((t - 0.56) / 0.09) ** 2) * clamp(-q + 0.35)
+        n = 0.0022 * noise.noise(Vector((c * 0.7 + s * 3, q * 1.3 + seed * 4, t * 1.5))) * hang
+        n += 0.0024 * math.sin(t * 38 + q * 2.6 + seed) * math.exp(-((t - 0.55) / 0.1) ** 2) * S3(clamp(0.3 - q))
         x, z = (ox + ix) / 2 + c * (ox - ix) / 2, (oz + iz) / 2 + c * (oz - iz) / 2
         return (s * (x + c * n * 1.4), y + q * (d + n), z - 0.012 * q * t * (t > 0.3))
-    n, ts = 32, [*np.linspace(0, 0.3, 14), *np.linspace(0.33, 1, 26)]
+    n, ts = 44, [*np.linspace(0, 0.3, 18), *np.linspace(0.32, 1, 38)]
     rows = [[at(t, i / n * math.tau) for i in range(n)][:: s] for t in ts]
     mid = (s * 0.21, -0.052)
     for k, up in ((0.93, 0.0), (0.86, 0.03)):  # the cuff turned in

@@ -23,9 +23,9 @@ def span(x0, x1, y0, y1, z0, z1, mat, r=0.003, seg=1, bake="lm"):
     """A box given by its sides."""
     return box(x1 - x0, y1 - y0, z1 - z0, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), mat, r, seg=seg, bake=bake)
 
-def wood(x0, x1, y0, y1, z0, z1, r=0.0015):
+def wood(x0, x1, y0, y1, z0, z1, r=0.0015, seg=1):
     """Veneered, its grain always upright."""
-    ob = span(x0, x1, y0, y1, z0, z1, "kitchen-cupboard", r)
+    ob = span(x0, x1, y0, y1, z0, z1, "kitchen-cupboard", r, seg)
     t, a, b = MATS["kitchen-cupboard"]["tile"], rng.random(), rng.random()
     me = ob.data
     uv = me.uv_layers["UVMap"].data

@@ -36,6 +36,11 @@ const save = async (name, w, h, at, quality = 78) => {
   await img().jpeg({ quality: 96, chromaSubsampling: "4:4:4" }).toFile(`.house-assets/tex/${name}.jpg`);
   await img().webp(quality === 100 ? { lossless: true } : { quality }).toFile(`public/house/tex/${name}.webp`);
 };
+/** The relief of a tiling height, in texels, as a normal map (green up, like the scans). */
+const relief = (name, n, h) => save(`${name}-nor`, n, n, (u, v) => {
+  const e = 1 / n, d = [(h(u - e, v) - h(u + e, v)) / 2, (h(u, v + e) - h(u, v - e)) / 2, 1], l = Math.hypot(...d);
+  return d.map((c) => (c / l / 2 + 0.5) * 255);
+}, 90);
 const tint = (a, b, t) => a.map((v, k) => mix(v, b[k], Math.max(0, Math.min(1, t))));
 
 // cupboards: pale veneer, fine straight grain up the door
@@ -45,6 +50,9 @@ const tint = (a, b, t) => a.map((v, k) => mix(v, b[k], Math.max(0, Math.min(1, t
     const t = 0.5 + a(u, v) * 0.7 + b(u, v) * 0.4 + c(u, v) * 0.25 + d(u, v) * 0.6;
     return tint(hex("#d0b592"), hex("#ebd8bd"), t);
   }, 72);
+  // the same grain as combed ridges you could feel, the dark lines lowest
+  await relief("kitchen-wood", 512, (u, v) => a(u, v) * 0.75 + b(u, v) * 0.8 + d(u, v) * 0.3);
+  await save("kitchen-wood-rough", 512, 512, (u, v) => Array(3).fill(215 - (a(u, v) + d(u, v)) * 60), 72);
 }
 // counter: black granite, flecked with bronze and grey
 {
