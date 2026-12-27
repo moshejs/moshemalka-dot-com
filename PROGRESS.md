@@ -1,18 +1,22 @@
 # Progress: the house as his real apartment
 
-Merged since 2026-12-21 (pull requests 57, 58 and 59; 59 labelled the stairs "Work &
+Merged since 2026-12-21 (pull requests 57 to 60; 59 labelled the stairs "Work &
 projects", kept some lamps on by day in the inner rooms, and put Gamatria and Hebrabic
-on the den's screens). Branch `house/graphics` (2026-12-27) is about surfaces only.
+on the den's screens). Number 60, and `house/gap-shadows` after it (2026-12-27), are about surfaces only.
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
 
-## Graphics (2026-12-27, `house/graphics`)
+## Graphics (2026-12-27)
 
 - The dark slits along the bedroom ceiling were in the daylight map, not the model: a
   texel half under the wall was kept with half its light. `bake.py` now leaves those
-  out and fills them along their own surface. It helps every edge in the house.
-  Faces too narrow for light-map points of their own (`slim()`) take the average of
-  the ones around them, or the gaps between drawers come out black.
+  out and fills them along their own surface.
+- That first went too far (pull request 60): narrow gaps filled with light, so the
+  line over the cupboards turned white, the shoe cabinet and desk drawers lost their
+  edges and the den's bookcase went blotchy. Fixed on `house/gap-shadows`: a buried
+  face stays dark, and one too narrow for the light map (`slim()`) gets at most `DIM`.
+  After any change to `mend()`, compare the stills of every room by day, not only
+  those the change was for.
 - Kitchen stools and pendant remodelled round; stools have a stitched seam.
 - Suit jackets slimmer, with quiet folds and cut-away fronts; light on cloth is evened
   out after the bake (`SOFT` in `bake.py`), which is what made it look lumpy.
