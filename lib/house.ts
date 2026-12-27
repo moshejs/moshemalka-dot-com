@@ -146,7 +146,7 @@ export const SPOTS: Spot[] = [
   { id: "tv", room: "living", object: "The TV", title: "Music", href: "/music", at: [1.3, 1.88, -3.1] },
   { id: "library", room: "living", object: "The bookshelf", title: "Library", href: LIBRARY, at: [2.1, 0.9, -1.9] },
   { id: "chess", room: "living", object: "The chessboard", title: "Life", href: "/life", at: [-0.4, 0.52, -0.82] },
-  { id: "stairs", room: "living", object: "The den and bedroom", title: "Upstairs", href: "/#den", at: [1.5, 0.62, 0.1] },
+  { id: "stairs", room: "living", object: "Upstairs, in the den", title: "Work & projects", href: "/#den", at: [1.5, 0.62, 0.1] },
   { id: "desk", room: "den", object: "The desk", title: "Work", href: "/work", at: [-1.2, 3.74, 7.1] },
   { id: "screens", room: "den", object: "The screens", title: "Projects", href: "/projects", at: [-0.55, 4.34, 7.5] },
   { id: "gallery", room: "den", object: "The photo wall", title: "Places", href: "/places", at: [-2.38, 4.3, 6.5] },

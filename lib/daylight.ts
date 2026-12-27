@@ -18,6 +18,9 @@ export type Daylight = {
   phase: Phase;
   /** Times the "lamps" layer: 1 in the evening, lower late at night, 0 at noon. */
   lampLevel: number;
+  /** The same for the rooms daylight hardly reaches (`innerShare`), where some
+      lamps stay on all day. Never less than lampLevel. */
+  innerLevel: number;
   /** Times the "sky" layer. */
   skyColor: Rgb;
   /** How much of each picture of the city is in the window; they add up to 1. */
@@ -79,6 +82,15 @@ const EVENING: Key[] = [
   [24, 0, [2.3, 2.2, 2.08]],
 ];
 
+/** How far the lamps stay up by day in the front hall, the kitchen and the den. */
+const INNER = 0.75;
+/** The front of the house, on both floors, by z: none of it to all of it. */
+export const INNER_FROM = 2.2;
+export const INNER_TO = 3.4;
+/** How much a place at this z is one of those rooms, 0 to 1. The shader in
+    components/home/baked.ts does the same. */
+export const innerShare = (z: number) => step(INNER_FROM, INNER_TO, z);
+
 function between(keys: Key[], altitude: number) {
   const i = keys.findIndex(([a]) => a > altitude);
   if (i === 0) return keys[0];
@@ -101,7 +113,8 @@ function light({ altitude, morning, late, phase }: Sun): Daylight {
   const day = morning ? step(0, 11, altitude) : step(2, 14, altitude);
   const dawn = morning ? step(-14, -5, altitude) * (1 - day) : 0;
   const night = morning ? 1 - day - dawn : late * (1 - day);
-  return { altitude, phase, lampLevel, skyColor, city: { dawn, day, night, dusk: Math.max(0, 1 - day - dawn - night) } };
+  const innerLevel = Math.max(lampLevel, INNER * step(-6, 8, altitude));
+  return { altitude, phase, lampLevel, innerLevel, skyColor, city: { dawn, day, night, dusk: Math.max(0, 1 - day - dawn - night) } };
 }
 
 export const daylight = (date: Date): Daylight => light(sunAt(date.getTime()));
@@ -121,6 +134,7 @@ export function mixLight(a: Daylight, b: Daylight, t: number): Daylight {
     altitude: mix(a.altitude, b.altitude),
     phase: t < 0.5 ? a.phase : b.phase,
     lampLevel: mix(a.lampLevel, b.lampLevel),
+    innerLevel: mix(a.innerLevel, b.innerLevel),
     skyColor: [0, 1, 2].map((k) => mix(a.skyColor[k], b.skyColor[k])) as unknown as Rgb,
     city: Object.fromEntries(PHASES.map((p) => [p, mix(a.city[p], b.city[p])])) as Record<Phase, number>,
   };

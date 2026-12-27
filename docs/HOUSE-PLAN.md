@@ -219,7 +219,11 @@ The light is baked in **two layers** for each floor:
 
 At run time, per pixel or per vertex:
 
-    fell = lamps * lampLevel + sky * skyColor
+    fell = lamps * lamps here + sky * skyColor
+
+`lamps here` is `lampLevel` in the living room and the bedroom. In the front hall,
+the kitchen and the den (z over about 3, both floors) it is `innerLevel`, which
+keeps some lamps on by day: little or no daylight reaches those rooms.
 
 and `fell` goes on exactly as it does today (`light_` in `baked.ts`).
 

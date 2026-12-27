@@ -114,7 +114,7 @@ function PageHead({
 
 /** Each page's own share card, made by scripts/room-poster.mjs: its view of the house beside its title. */
 const CARDS: Record<string, string> = {
-  "/work": "The desk in the den, with two screens of code.",
+  "/work": "The desk in the den, with two of his projects on its screens.",
   "/projects": "The two screens on the desk in the den, full of code.",
   "/music": "The TV on the living-room wall at dusk.",
   "/books": "The living-room bookcase, full of books.",
