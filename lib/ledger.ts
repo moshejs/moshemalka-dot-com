@@ -164,11 +164,11 @@ export const LEDGER: readonly LedgerEntry[] = [
   },
   {
     name: "Shevirah",
-    url: "https://kelipot.quentin.software/",
+    url: "https://shevirah.org/",
     section: "products",
     what: "An interactive web series on Kabbalah: works drawn on canvas, and classic texts read teaching by teaching.",
     status: "live",
-    source: "https://kelipot.quentin.software/",
+    source: "https://shevirah.org/",
   },
   {
     name: "Two Libertines",

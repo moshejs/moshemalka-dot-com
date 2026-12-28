@@ -7,7 +7,7 @@ export const GITHUB = "https://github.com/moshejs";
 export const NPM_PROFILE = "https://www.npmjs.com/~moshejs";
 export const STACK_OVERFLOW = "https://stackoverflow.com/users/7381252/moshe";
 export const STUDIO = "https://www.quentin.software/";
-export const SHEVIRAH = "https://kelipot.quentin.software/";
+export const SHEVIRAH = "https://shevirah.org/";
 // "The Name Moshe", a standalone page on its own subdomain (public/name/).
 export const NAME_PAGE = "https://name.moshemalka.com/";
 // The studio's one display name; see the note in pages/index.tsx.
