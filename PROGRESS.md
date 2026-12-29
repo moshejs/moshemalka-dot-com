@@ -6,6 +6,13 @@ on the den's screens). Number 60, and `house/gap-shadows` after it (2026-12-27),
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
 
+## Love letter (2026-12-29)
+
+- On the counter by the stools, opening Two Libertines. Two flat pictures in
+  `pictures/entry.ts`, so nothing was baked; `scripts/house/art-letter.mjs` draws them.
+- A thing whose `href` starts with https leaves the house in a new tab (`leaves()`).
+- The kitchen and pot stills were retaken, all four phases.
+
 ## Graphics (2026-12-27)
 
 - The dark slits along the bedroom ceiling were in the daylight map, not the model: a

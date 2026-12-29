@@ -110,6 +110,9 @@ export function poseOf(id: ViewId, shape: "wide" | "tall"): Pose {
   return { position, lookAt, fov: Math.min(66, fov + 14), ...tall };
 }
 
+/** Whether a thing opens a site of its own, not a page of the house. */
+export const leaves = (href: string) => href.startsWith("https://");
+
 export const ROOMS: { id: RoomId; name: string; href: string; line: string }[] = [
   { id: "entry", name: "Front door", href: "/#entry", line: "The front door. Say hello." },
   { id: "living", name: "Living room", href: "/", line: "Come in. This is what I read, play, study and build." },
@@ -132,11 +135,12 @@ export const DOORS = [
 ] as const;
 
 export type Spot = {
-  id: ViewId | "stairs";
+  id: ViewId | "stairs" | "letter";
   room: RoomId;
   title: string;
   /** The thing itself. */
   object: string;
+  /** A page beside the view; or, with https, a site of its own in a new tab. */
   href: string;
   /** Where the label points. */
   at: Vec3;
@@ -155,6 +159,8 @@ export const SPOTS: Spot[] = [
   { id: "stand", room: "bedroom", object: "The suit stand", title: "Wardrobe", href: "/life#wardrobe", at: [-1.51, 4.22, -1.02] },
   { id: "door", room: "entry", object: "The front door", title: "Contact", href: "/contact", at: [1.72, 1.36, 5.62] },
   { id: "pot", room: "kitchen", object: "The fondue pot", title: "At home", href: "/life#home", at: [-0.17, 1.2, 4.3] },
+  // named for what it is, not where it goes: the surprise is the point
+  { id: "letter", room: "kitchen", object: "From two libertines", title: "A love letter", href: "https://casanova.quentin.software", at: [0.121, 0.945, 4.33] },
 ];
 
 const HASH_ROOMS: Record<string, RoomId> = { "#entry": "entry", "#kitchen": "kitchen", "#den": "den", "#bedroom": "bedroom" };

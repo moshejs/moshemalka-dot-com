@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId, type ViewId } from "@/lib/house";
+import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, leaves, poseOf, project, viewFor, type RoomId, type ViewId } from "@/lib/house";
 import { loadSnapshot } from "@/components/snapshot";
 import { trackStudioClick } from "@/lib/studioClick";
 import { GITHUB, LINKEDIN, NPM_PROFILE, STACK_OVERFLOW, STUDIO, STUDIO_NAME } from "@/components/site/parts";
@@ -30,7 +30,7 @@ const PLACED = SPOTS.map((s) => {
 
 const ALT: Record<RoomId, string> = {
   entry: "A front hall: a white front door in a muted blue wall, with a narrow white cabinet beside it",
-  kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot on it, and black stools",
+  kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot and a love letter on it, and black stools",
   living:
     "A living room: a grey reclining sofa under a framed photograph of a sea cave, a chessboard on a round table, a wall of books, a TV, stairs going up, and a city past the balcony",
   den: "A den: a painting of the name Moshe over a desk with two of his projects on its screens, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
@@ -274,6 +274,7 @@ export function House({ spotify }: { spotify: boolean }) {
               <Link
                 key={s.id}
                 href={s.href}
+                {...(leaves(s.href) ? { target: "_blank", rel: "noopener" } : {})}
                 className="c-spot"
                 data-spot={s.id}
                 hidden={s.room !== room}

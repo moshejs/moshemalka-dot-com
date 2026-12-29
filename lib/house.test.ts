@@ -1,11 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { DOORS, FLOOR2, LIBRARY, ROOMS, SPOTS, VIEWS, floorOf, poseOf, project, route, viewFor, type Vec3, type ViewId, type Zone } from "./house";
+import { DOORS, FLOOR2, LIBRARY, ROOMS, SPOTS, VIEWS, floorOf, leaves, poseOf, project, route, viewFor, type Vec3, type ViewId, type Zone } from "./house";
 
 const root = join(__dirname, "..");
 
 describe("the house", () => {
-  it.each(SPOTS)("$object opens something that exists", ({ href }) => {
+  const inside = SPOTS.filter((s) => !leaves(s.href));
+
+  it("leaves the house only for his own projects", () => {
+    for (const s of SPOTS.filter((s) => leaves(s.href))) expect(new URL(s.href).hostname).toMatch(/\.quentin\.software$/);
+  });
+
+  it.each(inside)("$object opens something that exists", ({ href }) => {
     const [path, hash = ""] = href.split("#");
     expect(viewFor(path, hash && `#${hash}`)).not.toBeNull();
     if (href === LIBRARY) return expect(existsSync(join(root, "pages/study/index.tsx"))).toBe(true);
@@ -16,8 +22,8 @@ describe("the house", () => {
   });
 
   it("walks to the view its page is seen from", () => {
-    for (const s of SPOTS) {
-      if (s.id === "stairs") continue;
+    for (const s of inside) {
+      if (s.id === "stairs" || s.id === "letter") continue;
       const [path, hash = ""] = s.href.split("#");
       expect(viewFor(path, hash && `#${hash}`)).toBe(s.id);
       expect(VIEWS[s.id].room).toBe(s.room);
