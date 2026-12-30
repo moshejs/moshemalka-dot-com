@@ -51,7 +51,7 @@ def shell_down():
     pierced((-X, DL, DR, X), (0, DT, H), BACK_, BACK, "wall")
     skirting(-X + 0.009, BACK, -X + 0.009, 4.1, 0)  # as far as the fridge
     skirting(DR, BACK + 0.009, X, BACK + 0.009, 0)
-    balcony_door(0); curtains(0, 2.48)
+    sliding_door(0); curtains(0, 2.48)
 
 def shell_up():
     def slab(x0, x1, y0, y1, z0, z1, m):
@@ -128,5 +128,5 @@ def sky_only():
         panel((DM, y + 3.2, BACK - 2.6), 4.2, 3.0, (DM, y + 0.9, BACK + 0.6), 3.2)
         panel((DM, y + DT / 2, BACK - 0.135), DR - DL - 0.1, DT - 0.1, (DM, y + DT / 2, 0), 3)
     wx, wy, ww, wh = WINDOW
-    panel((wx, wy, BACK2 - 0.056), ww, wh, (wx, wy - 0.35, BACK2 - 2), 6)
+    panel((wx, wy, BACK2 - 0.085), ww, wh, (wx, wy - 0.35, BACK2 - 2), 6)
     world(white, 0.25)  # little: only chance finds it from indoors, which is noise

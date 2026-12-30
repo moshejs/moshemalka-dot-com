@@ -52,6 +52,23 @@ def balcony_door(y, mat="black", open_=False):
         box(DR - DL, 0.05, 0.07, (DM, y + yy, BACK - 0.06), mat, 0.004)
     box(0.018, 0.3, 0.03, ((DL + 0.12 if open_ else DM - 0.045), y + 1.05, BACK - 0.012), "brass", 0.006)
 
+def sliding_door(y):
+    """The same downstairs, but the right-hand panel really slides, in front of the other."""
+    z, h = BACK - 0.07, DT - 0.08
+    for x in (DL + 0.02, DR - 0.02):
+        box(0.04, DT, 0.1, (x, y + DT / 2, z), "black", 0.004)
+    for yy in (0.02, DT - 0.02):
+        box(DR - DL - 0.08, 0.04, 0.1, (DM, y + yy, z), "black", 0.004)
+    def panel(x0, x1, z):
+        for x in (x0 + 0.025, x1 - 0.025):
+            box(0.05, h, 0.03, (x, y + DT / 2, z), "black", 0.004)
+        for yy in (0.065, DT - 0.065):
+            box(x1 - x0 - 0.1, 0.05, 0.03, ((x0 + x1) / 2, y + yy, z), "black", 0.004)
+    panel(DL + 0.04, DM + 0.025, BACK - 0.095)
+    with part("balcony"):
+        panel(DM - 0.025, DR - 0.04, BACK - 0.05)
+        box(0.018, 0.3, 0.03, (DM, y + 1.05, BACK - 0.022), "brass", 0.006)
+
 def curtains(y, top, mat="curtain"):
     curtain(DL - 0.3, DL + 0.2, y + 0.012, y + top, BACK + 0.12, mat, 7, 3)
     curtain(DR - 0.16, DR + 0.3, y + 0.012, y + top, BACK + 0.12, mat, 6, 8)

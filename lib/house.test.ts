@@ -1,6 +1,7 @@
+import { HASHES } from "./still";
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { DOORS, FLOOR2, LIBRARY, ROOMS, SPOTS, VIEWS, floorOf, leaves, poseOf, project, route, viewFor, type Vec3, type ViewId, type Zone } from "./house";
+import { DOORS, FLOOR2, LIBRARY, ROOMS, SPOTS, STANDS, VIEWS, floorOf, leaves, poseOf, project, route, viewFor, type Vec3, type ViewId, type Zone } from "./house";
 
 const root = join(__dirname, "..");
 
@@ -15,7 +16,7 @@ describe("the house", () => {
     const [path, hash = ""] = href.split("#");
     expect(viewFor(path, hash && `#${hash}`)).not.toBeNull();
     if (href === LIBRARY) return expect(existsSync(join(root, "pages/study/index.tsx"))).toBe(true);
-    if (path === "/") return expect(ROOMS.map((r) => r.href)).toContain(href);
+    if (path === "/") return expect([...ROOMS, ...STANDS].map((r) => r.href)).toContain(href);
     const file = join(root, "pages", `${path}.tsx`);
     expect(existsSync(file)).toBe(true);
     if (hash) expect(readFileSync(file, "utf8")).toContain(`id="${hash}"`);
@@ -92,6 +93,14 @@ describe("the house", () => {
     for (const v of Object.values(VIEWS)) expect(floorOf(v.zone)).toBe(v.position[1] > FLOOR2 ? "up" : "down");
   });
 
+  it("has a way back from every place to stand", () => {
+    for (const s of STANDS) {
+      expect(viewFor("/", s.href.slice(1))).toBe(s.id);
+      expect(HASHES).toContain(s.href.slice(1));
+      expect(viewFor("/", s.back.href.slice(1))).toBe(VIEWS[s.id].room);
+    }
+  });
+
   it("has a door to the library and to every room", () => {
     const doors: string[] = DOORS.map((d) => d.href);
     expect(doors).toContain(LIBRARY);
@@ -103,12 +112,13 @@ describe("the house", () => {
     const all = (dir: string, ext: RegExp) => readdirSync(join(root, dir)).filter((f) => ext.test(f)).map((f) => `${dir}/${f}`);
     const files = [
       "lib/house.ts",
+      "lib/opens.ts",
       "lib/daylight.ts",
       "docs/HOUSE-PLAN.md",
       "scripts/house/README.md",
       "scripts/house/materials.json",
       ...["index", "life", "contact"].map((p) => `pages/${p}.tsx`),
-      ...["House.tsx", "scene.ts", "pictures.ts"].map((f) => `components/home/${f}`),
+      ...["House.tsx", "scene.ts", "opens.ts", "pictures.ts"].map((f) => `components/home/${f}`),
       ...all("components/home/pictures", /\.ts$/),
       ...all("scripts/house/materials", /\.json$/),
       // every room as it is built; bake.py only packs numbers

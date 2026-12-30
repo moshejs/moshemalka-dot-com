@@ -1787,6 +1787,62 @@ button.c-fact[aria-pressed="true"] span { color: var(--muted); }
   .c-spot::after { --way: 1; margin-left: clamp(0px, var(--past) * 99, 7px); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 }
 
+/* What can be used in a room: a dot on it, which says what it does. The live
+   house places it, and until then it isn't there. */
+.c-touch {
+  position: absolute;
+  left: calc(50% + var(--x, 0) * 100cqh);
+  top: calc(50% + var(--y, 0) * 100cqh);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+  visibility: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.c-touch::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid #21140d;
+  border-radius: 50%;
+  background: #fffaf1;
+  box-shadow: 0 0 0 1.5px rgba(255, 250, 241, 0.85);
+  transition: scale 160ms var(--ease-out);
+}
+.c-touch:is(:hover, :focus-visible, [data-over])::before { scale: 1.35; }
+.c-touch > span {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 50%;
+  width: max-content;
+  padding: 7px 12px;
+  border-radius: 10px;
+  /* leans toward the middle of the screen, to stay on it */
+  translate: calc(-50% - var(--x, 0) * 55cqh) 0;
+  background: #21140d;
+  color: #fffaf1;
+  font: 600 0.875rem/1.25 var(--font-sans), sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms var(--ease-out);
+}
+.c-touch:is(:hover, :focus-visible, [data-over]) { z-index: 2; }
+.c-touch:is(:hover, :focus-visible, [data-over], [data-past]) > span { opacity: 1; }
+@media (hover: none) { .c-touch:focus { z-index: 2; } .c-touch:focus > span { opacity: 1; } }
+/* close to something, the name makes room for it */
+.c-home__words[data-stand] .c-name { font-size: clamp(1.75rem, 2.6vw, 2.25rem); }
+.c-home__words[data-stand] .c-home__face { width: 48px; height: 48px; }
+.c-touch[data-past] > span { bottom: auto; top: calc(100% - 8px); }
+.c-home__back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: #fffaf1; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; pointer-events: auto; }
+
 /* The library: the shelf, with the words out of the way of the books. */
 .c-library { position: relative; z-index: 3; height: 100vh; height: 100svh; overflow: hidden; pointer-events: none; }
 .c-library .c-home__words { left: clamp(20px, 4vw, 64px); }

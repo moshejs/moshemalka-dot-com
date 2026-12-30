@@ -32,6 +32,8 @@ import living from "@/scripts/house/materials/living.json";
  */
 type Group_ = {
   mat: string;
+  /** What it belongs to, if that moves; see lib/opens.ts. */
+  part?: string;
   kind: "lm" | "vc";
   verts: number;
   count: number;
@@ -68,6 +70,9 @@ export const RECIPES: Record<string, Recipe> = { ...shared, ...entrykitchen, ...
 
 /** Brightest light the maps hold, stored as a cube root; see scripts/house/light.mjs. */
 const LIGHT_CEIL = 2;
+
+/** How much of the daylight drawn curtains keep out. */
+export const BEHIND = 0.84;
 
 /** How much daylight there is where the window can't be seen. */
 const FILL = 0.3;
@@ -124,8 +129,14 @@ export class Baker {
   private emitters: { colour: Color; unlit: Color }[] = [];
   /** Shared by every surface, so the hour changes in one place and builds no shaders. */
   private light = { lampLevel: { value: 1 }, innerLevel: { value: 1 }, skyColor: { value: new Color(0, 0, 0) } };
+  /** How far the living-room curtains are drawn, 0 to 1. Only that floor's daylight goes. */
+  private drawn: Record<Floor, { drawn: { value: number } }> = { down: { drawn: { value: 0 } }, up: { drawn: { value: 0 } } };
 
   constructor(private anisotropy: number, private small: boolean) {}
+
+  draw(curtains: number) {
+    this.drawn.down.drawn.value = curtains;
+  }
 
   /** The hour: how strong the lamps are, and what the sky is like. */
   setLight({ lampLevel, innerLevel, skyColor }: Daylight) {
@@ -248,7 +259,7 @@ export class Baker {
     const n = new DataView(buf).getUint32(0, true);
     const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Head;
     const base = 4 + n;
-    const lit: Lit = { map, sky, ceil: head.ceil, skyCeil: head.skyCeil, lamps, windows: WINDOWS[which] };
+    const lit: Lit = { map, sky, ceil: head.ceil, skyCeil: head.skyCeil, lamps, windows: WINDOWS[which], drawn: this.drawn[which] };
     const floor = new Group();
     await Promise.all(
       head.groups.map(async (g) => {
@@ -265,6 +276,7 @@ export class Baker {
         geo.setIndex(new BufferAttribute(g.wide ? new Uint32Array(buf, base + g.idx, g.count) : new Uint16Array(buf, base + g.idx, g.count), 1));
         const mesh = new Mesh(geo, await this.material(g.mat, g.kind, lit));
         mesh.name = g.mat;
+        if (g.part) mesh.userData.part = g.part;
         // glass goes on after everything behind it
         if (RECIPES[g.mat]?.glass) mesh.renderOrder = 2;
         mesh.scale.setScalar(head.extent);
@@ -285,14 +297,14 @@ export class Baker {
   }
 }
 
-type Lit = { map: Texture; sky: Texture; ceil: number; skyCeil: number; lamps: Lamp[]; windows: [Vector3, Vector3] };
+type Lit = { map: Texture; sky: Texture; ceil: number; skyCeil: number; lamps: Lamp[]; windows: [Vector3, Vector3]; drawn: { drawn: { value: number } } };
 
 /** Swap three's lighting for the baked light, plus shine from the lamps. */
-function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, skyCeil, lamps, windows }: Lit, hour: object, glass: boolean) {
+function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, skyCeil, lamps, windows, drawn }: Lit, hour: object, glass: boolean) {
   const at = Array.from({ length: LAMPS }, (_, i) => new Vector3(...(lamps[i]?.at ?? [0, -50, 0])));
   const power = Array.from({ length: LAMPS }, (_, i) => new Color(lamps[i]?.color ?? "#000").multiplyScalar(lamps[i]?.power ?? 0));
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, hour, {
+    Object.assign(s.uniforms, hour, drawn, {
       bakedMap: { value: map },
       bakedSkyMap: { value: sky },
       bakedCeil: { value: new Vector2(ceil, skyCeil) },
@@ -310,7 +322,7 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
         `#include <common>
         ${lm ? "uniform sampler2D bakedMap; uniform sampler2D bakedSkyMap; varying vec2 vBaked;" : "varying vec3 vBaked; varying vec3 vBakedSky;"}
         uniform vec2 bakedCeil; uniform vec3 lampAt[${LAMPS}]; uniform vec3 lampPower[${LAMPS}]; uniform vec3 windowAt[2];
-        uniform vec3 skyColor; ${HOUSE_Z.fragment}
+        uniform vec3 skyColor; uniform float drawn; ${HOUSE_Z.fragment}
         float most(vec3 v) { return max(v.r, max(v.g, v.b)); }
         // which way a small light lies, and how much of it arrives
         vec4 from_(vec3 at) {
@@ -322,7 +334,9 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
       .replace(
         "#include <lights_fragment_maps>",
         `float lampsOn = lampsHere();
-        float lampShare = lampsOn / max(lampsOn + most(skyColor) / 2.3, 1e-4);
+        // indoors, what gets past the curtains
+        vec3 skyHere = skyColor * (1.0 - ${BEHIND.toFixed(2)} * drawn * step(-3.13, vHouseZ));
+        float lampShare = lampsOn / max(lampsOn + most(skyHere) / 2.3, 1e-4);
         vec3 lampFell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
         vec3 skyFell = ${lm ? "texture2D(bakedSkyMap, vBaked).rgb" : "vBakedSky"};
         ${
@@ -356,7 +370,7 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
         // how open each place is, without their colour.
         float open_ = dot(lampFell, vec3(0.3, 0.5, 0.2));
         skyFell += ${FILL.toFixed(2)} * open_ / (0.45 + open_);
-        irradiance += (lampFell * lampsOn + skyFell * skyColor) * PI${glass ? " * 0.4" : ""};
+        irradiance += (lampFell * lampsOn + skyFell * skyHere) * PI${glass ? " * 0.4" : ""};
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(seen, 1.0, ${glass ? "1.0" : "0.1"}) * mix(0.65, 1.0, metalnessFactor);
         #endif`,

@@ -23,7 +23,14 @@ def build():
         box(0.04, wh + 0.04, 0.05, (wx + s * ww / 2, wy, BACK2 - 0.025), "black", 0.004)
     for s in (-1, 1):
         box(ww + 0.04, 0.04, 0.05, (wx, wy + s * wh / 2, BACK2 - 0.025), "black", 0.004)
-    light("AREA", (wx, wy, BACK2 - 0.06), 18.0, (0.72, 0.62, 0.95), ww, (wx, wy - 0.4, 0), wh)
+    with part("sash"):  # the half that slides, over the other
+        x0, x1 = wx - ww / 2 + 0.018, wx + 0.018
+        for x in (x0 + 0.018, x1 - 0.018):
+            box(0.036, wh - 0.045, 0.022, (x, wy, BACK2 - 0.063), "black", 0.003)
+        for s in (-1, 1):
+            box(x1 - x0 - 0.072, 0.036, 0.022, ((x0 + x1) / 2, wy + s * (wh / 2 - 0.0405), BACK2 - 0.063), "black", 0.003)
+        box(0.012, 0.12, 0.014, (x0 + 0.018, wy - 0.1, BACK2 - 0.08), "brass", 0.004)
+    light("AREA", (wx, wy, BACK2 - 0.09), 18.0, (0.72, 0.62, 0.95), ww, (wx, wy - 0.4, 0), wh)
     for i in range(6):
         frame(0.82, 0.5125, (-X + 0.025, F + (1.8 if i < 3 else 1.15), 5.06 + (i % 3) * 0.95), math.pi / 2, "walnut")
     # picture lights over them
