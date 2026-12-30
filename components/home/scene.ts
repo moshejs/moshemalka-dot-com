@@ -1,8 +1,11 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
   Color,
   DataTexture,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -115,6 +118,19 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   sheet(0.77, 2.1, [-0.83, DOOR.top / 2, BACK - 0.05], down, "balcony");
   sheet(0.44, 1.08, [1.33, F + 1.45, BACK2 - 0.063], up, "sash", Math.PI);
   sheet(0.45, 1.1, [1.79, F + 1.45, BACK2 - 0.03], up, undefined, Math.PI);
+
+  // the ends of the balcony, from the rail back to the wall, which only shows from out there
+  const iron = new MeshStandardMaterial({ color: "#151312", roughness: 0.5, metalness: 0.6 });
+  const bars = new InstancedMesh(new BoxGeometry(1, 1, 1), iron, 2 * 13);
+  const bar = new Matrix4();
+  let n = 0;
+  for (const x of [DOOR_MID - 1.7, DOOR_MID + 1.7]) {
+    const z = BACK - 0.8;
+    bars.setMatrixAt(n++, bar.makeScale(0.036, 0.036, 1.32).setPosition(x, 1.04, z));
+    bars.setMatrixAt(n++, bar.makeScale(0.02, 0.02, 1.32).setPosition(x, 0.08, z));
+    for (let i = 0; i < 11; i++) bars.setMatrixAt(n++, bar.makeScale(0.011, 0.96, 0.011).setPosition(x, 0.56, z - 0.6 + i * 0.12));
+  }
+  down.add(bars);
 
   /* ── TV and screens ── */
   const screen = (map: Texture, w: number, h: number, at: Place, turn: number, parent: Object3D, level: number) => {

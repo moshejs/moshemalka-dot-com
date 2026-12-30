@@ -335,7 +335,7 @@ function light_(m: MeshStandardMaterial, kind: "lm" | "vc", { map, sky, ceil, sk
         "#include <lights_fragment_maps>",
         `float lampsOn = lampsHere();
         // indoors, what gets past the curtains
-        vec3 skyHere = skyColor * (1.0 - ${BEHIND.toFixed(2)} * drawn * step(-3.13, vHouseZ));
+        vec3 skyHere = skyColor * (1.0 - ${BEHIND.toFixed(2)} * drawn * step(-3.215, vHouseZ));
         float lampShare = lampsOn / max(lampsOn + most(skyHere) / 2.3, 1e-4);
         vec3 lampFell = ${lm ? "texture2D(bakedMap, vBaked).rgb" : "vBaked"};
         vec3 skyFell = ${lm ? "texture2D(bakedSkyMap, vBaked).rgb" : "vBakedSky"};

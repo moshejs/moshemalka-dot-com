@@ -281,7 +281,7 @@ export function House({ spotify }: { spotify: boolean }) {
             ) : null}
             {/* Hints and captions are for someone in the room, not for a search result. */}
             <div className="c-home__hint" data-nosnippet="">
-              {alive && opensAt(view).length ? "Drag to look around. Tap a dot to use what it is on." : "Drag to look around."}
+              {alive && opensAt(view).some((o) => o.id !== "balcony") ? "Drag to look around. Tap a dot to use what it is on." : "Drag to look around."}
             </div>
           </div>
           {view === "living" ? (

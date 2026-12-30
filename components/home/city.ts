@@ -31,8 +31,10 @@ const IMAGES: Record<Shot, string> = {
 };
 const needs = (light: Daylight): Shot[] => SHOTS.filter((p) => light.city[p] > 0 || (light.city.dawn > 0 && p !== "dusk"));
 
+/** How high a storey of the nearest buildings is in the pictures. */
+const STOREY = 0.0465;
 /** From the balcony: how wide the picture is, and where its middle lies. */
-const OUTSIDE = [2.1, 0, -0.06] as const;
+const OUTSIDE = [2.8, 0, -0.06] as const;
 
 /** Where the horizon runs in the pictures, up from the bottom. */
 const HORIZON = 0.245;
@@ -139,18 +141,20 @@ export class City {
           look = mix(look, vec4(cityOut, 0.0), out_);
           vec2 way = vec2(vFar.x * cityWay.x, vFar.y) / max(abs(vFar.z), 0.3) - look.yz;
           vec2 cityUv = vec2(0.5 + way.x / look.x, cityWay.y + way.y * 1.5 / look.x);
-          // straight down there is no picture: the street, going dark
-          float under = smoothstep(0.03, -0.3, cityUv.y) * out_;
-          cityUv.y = mix(cityUv.y, max(cityUv.y, 0.02), step(0.001, out_));
-          vec3 day = texture2D(cityDay, cityUv).rgb;
+          // below the picture its lowest storey goes on down, into the dark of the street
+          float under = smoothstep(0.03, -0.22, cityUv.y) * out_;
+          vec2 cityX = dFdx(cityUv);
+          vec2 cityY = dFdy(cityUv);
+          if (out_ > 0.0 && cityUv.y < 0.0) cityUv.y = mod(cityUv.y, ${STOREY});
+          vec3 day = textureGrad(cityDay, cityUv, cityX, cityY).rgb;
           // the film look takes colour out of anything this bright: put it in first
           day = max(mix(vec3(dot(day, vec3(0.3, 0.5, 0.2))), day, 1.7), 0.0);
-          vec3 night = texture2D(cityNight, cityUv).rgb;
+          vec3 night = textureGrad(cityNight, cityUv, cityX, cityY).rgb;
           float high = smoothstep(0.02, 0.4, abs(cityUv.y) - ${HORIZON.toFixed(3)});
           vec3 early = mix(vec3(0.2, 0.22, 0.4), vec3(0.08, 0.1, 0.24), high);
           vec3 sunrise = mix(vec3(2.9, 1.15, 0.62), vec3(0.85, 0.72, 1.15), high);
           vec3 dawn = day * mix(early, sunrise, cityRise) + night * (1.0 - cityRise) * 0.8;
-          diffuseColor.rgb *= dawn * cityShares.x + day * 1.9 * cityShares.y + texture2D(cityDusk, cityUv).rgb * cityShares.z + night * cityShares.w;
+          diffuseColor.rgb *= dawn * cityShares.x + day * 1.9 * cityShares.y + textureGrad(cityDusk, cityUv, cityX, cityY).rgb * cityShares.z + night * cityShares.w;
           diffuseColor.rgb *= 1.0 - 0.75 * under;`,
         );
     };

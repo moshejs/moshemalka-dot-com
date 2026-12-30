@@ -6,6 +6,20 @@ on the den's screens). Number 60, and `house/gap-shadows` after it (2026-12-27),
 The plan is `docs/HOUSE-PLAN.md`, how to build it `scripts/house/README.md`, the
 owner's direction `PRODUCT.md`.
 
+## Things that open (2026-12-30)
+
+- All three phases on `house/open-up`, on top of the love letter: fridge, freezer, two
+  cupboards, microwave, oven, stove, tap, fondue fork, living-room curtains, the den's
+  window, and the balcony. Four places to stand: `/#balcony`, `/#fridge`, `/#stove`,
+  `/#fondue`. How it is made: "What opens" in `docs/HOUSE-PLAN.md`.
+- `scripts/opens-check.mjs` uses all of it by keyboard and pointer, on a desk, a phone
+  and with reduced motion, and checks that drawing stops when nothing moves.
+- Full bake: 646,030 triangles; `down.bin` 3.60 MB, `up.bin` 3.94 MB. All stills
+  retaken, 160 now.
+- The balcony's skyline is the same picture, wider; below it the lowest storey repeats.
+- The `chess-game` branch, not pushed, also edits `mount.ts` and `House.tsx`. Whichever
+  merges second will have small conflicts where both listen for presses.
+
 ## Love letter (2026-12-29)
 
 - On the counter by the stools, opening Two Libertines. Two flat pictures in
