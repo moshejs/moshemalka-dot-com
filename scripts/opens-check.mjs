@@ -58,7 +58,9 @@ async function visit(name, viewport, reducedMotion) {
         if (!(await seen(page, opened))) say(`${path}: "${shut}" did nothing`);
         if (!(await button(page, opened).evaluate((b) => b === document.activeElement).catch(() => false))) say(`${path}: "${shut}" lost the focus`);
         if (/stove/i.test(shut)) {
-          const n = await drawn(page, 400);
+          // a lone frame, such as the minute turning, is not a flame: look twice
+          let n = await drawn(page, 400);
+          if (n && reducedMotion === "reduce") n = await drawn(page, 400);
           if ((n > 0) !== (reducedMotion !== "reduce")) say(`${path}: the flames ${n ? "move, for someone who asked for less" : "stand still"}`);
           await page.keyboard.press("Space");
           await page.waitForTimeout(700);
