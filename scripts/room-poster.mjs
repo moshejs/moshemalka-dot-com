@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 
 const base = process.argv[2] ?? "http://localhost:3000";
-const ROOMS = { entry: "/#entry", living: "/", kitchen: "/#kitchen", den: "/#den", bedroom: "/#bedroom", library: "/study" };
+const ROOMS = { entry: "/#entry", living: "/", kitchen: "/#kitchen", den: "/#den", bedroom: "/#bedroom", library: "/study", balcony: "/#balcony", fridge: "/#fridge", stove: "/#stove" };
 const THINGS = {
   tv: "/music", shelf: "/books", chess: "/life", watch: "/life#things",
   desk: "/work", screens: "/projects", gallery: "/places", bed: "/now", stand: "/life#wardrobe",
@@ -22,8 +22,9 @@ const THINGS = {
 // and the labels, which are placed in frame heights, stay on their things.
 const shots = [
   ...Object.entries(ROOMS).flatMap(([n, p]) => [[n, p, 2400, 1000], [`${n}-tall`, p, 1099, 1100]]),
-  ...Object.entries(THINGS).flatMap(([n, p]) => [[n, p, 1300, 1000], [`${n}-tall`, p, 799, 1000]]),
+  ...Object.entries(THINGS).flatMap(([n, p]) => [[n, p, n === "pot" ? 2400 : 1300, 1000], [`${n}-tall`, p, 799, 1000]]),
 ];
+// the pot is also stood at with no page beside it, so it is taken whole
 const only = process.env.ONLY?.split(",");
 const wanted = (name) => !only || only.includes(name);
 const phases = process.env.PHASES?.split(",") ?? ["dawn", "day", "dusk", "night"];

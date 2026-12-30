@@ -22,10 +22,12 @@ import {
 import { STILL_LIGHT, daylight, mixLight, shiftFor, type Daylight, type Phase } from "@/lib/daylight";
 import { handAngles, nyTime } from "@/lib/nyTime";
 import { FLOOR2, SPOTS, VIEWS, floorOf, poseOf, project, type Floor, type Pose, type Vec3, type ViewId } from "@/lib/house";
+import { OPENS, pick, spotOf, type OpenId } from "@/lib/opens";
 import { plan, type Walk as Plan } from "@/lib/walk";
 import type { SpotifyState } from "@/lib/stats";
 import type { Shelved } from "@/lib/shelf";
-import { Baker } from "./baked";
+import { Baker, BEHIND } from "./baked";
+import { Openings } from "./opens";
 import { Hand, type Volume } from "./hand";
 import { LAMPS, buildLive } from "./scene";
 import { makeTv } from "./tv";
@@ -50,6 +52,8 @@ export type House = {
   take(b: Volume | null, cover: Cover): void;
   /** Lean a book out under the pointer. */
   point(b: Volume | null): void;
+  /** Open something, or shut it again. */
+  open(id: OpenId): void;
   /** What you are looking at and through, in the middle of the uncovered screen. */
   pose(): Pose;
   /** Light the house as in one of the stills; resolves when it is drawn. */
@@ -85,6 +89,10 @@ export function mountHouse(
   host: HTMLElement,
   opts: {
     labels: Map<string, HTMLElement>;
+    /** What is open has changed. */
+    onOpen: (open: ReadonlySet<OpenId>) => void;
+    /** One of those things was pressed in the room, not on its button. */
+    onTouch: (id: OpenId) => void;
     font: string;
     start: ViewId;
     cover: Cover;
@@ -117,6 +125,8 @@ export function mountHouse(
   const live = buildLive({ tv, onTexture: () => (dirty = true) });
   const { scene, down, up, watch } = live;
   const groups = { down, up };
+  const opens = new Openings(down, live.soft, opts.onOpen);
+  opens.add(scene);
   const small = window.matchMedia("(max-width: 1099px), (pointer: coarse)").matches && !poster;
   const baker = new Baker(Math.min(8, renderer.capabilities.getMaxAnisotropy()), small);
   const pmrem = new PMREMGenerator(renderer);
@@ -262,36 +272,37 @@ export function mountHouse(
   // floor is two rooms. Upstairs a piece reflects the one you are in; downstairs
   // the front of the house keeps its own, since you see both at once.
   const surfaces: Partial<Record<Floor, MeshStandardMaterial[]>> = {};
-  const taken: Partial<Record<Floor, { light: Daylight; envs: WebGLRenderTarget[] }>> = {};
+  const taken: Partial<Record<Floor, { light: Daylight; strength: number; envs: WebGLRenderTarget[] }>> = {};
   const FRONT = /^(entry|kitchen)-/;
-  const strength = (d: Daylight) => 0.02 + d.lampLevel * 0.3 + Math.max(...d.skyColor) * 0.24;
+  const strength = (d: Daylight, which: Floor) => 0.02 + d.lampLevel * 0.3 + Math.max(...d.skyColor) * 0.24 * (which === "down" ? 1 - BEHIND * opens.amount("curtains") : 1);
   /** Between takes they fade and brighten with the room. */
   function dimReflections(which: Floor) {
     const t = taken[which];
     if (!t) return;
-    const k = strength(hour) / strength(t.light);
+    const k = strength(hour, which) / t.strength;
     for (const m of surfaces[which]!) m.envMapIntensity = k;
   }
   async function reflect(which: Floor) {
     const light = hour;
+    const was = strength(hour, which);
     const from = which === "down" ? [new Vector3(0, 1.3, -0.7), new Vector3(0.9, 1.35, 4.1)] : [new Vector3(0, 4.3, 5.9), new Vector3(-0.2, 4.3, -1.3)];
     const made: WebGLRenderTarget[] = [];
     for (const position of from) {
-      const was = { down: down.visible, up: up.visible };
+      const seen = { down: down.visible, up: up.visible };
       down.visible = which === "down";
       up.visible = which === "up";
       // the red balloon dog would be a stain on the black worktop
       const loud = surfaces[which]!.filter((m) => m.name === "kitchen-gloss");
       for (const m of loud) m.visible = false;
       made.push(pmrem.fromScene(scene, 0, 0.05, 60, { size: 256, position }));
-      down.visible = was.down;
-      up.visible = was.up;
+      down.visible = seen.down;
+      up.visible = seen.up;
       for (const m of loud) m.visible = true;
       await breathe();
       if (disposed) return made.forEach((e) => e.dispose());
     }
     const old = taken[which]?.envs ?? [];
-    taken[which] = { light, envs: made };
+    taken[which] = { light, strength: was, envs: made };
     made.forEach((e) => envs.add(e));
     for (const m of surfaces[which]!) m.envMap = made[which === "down" ? (FRONT.test(m.name) ? 1 : 0) : Math.max(0, room2)].texture;
     for (const e of old) {
@@ -321,9 +332,16 @@ export function mountHouse(
       if (!disposed) void applyLight(hour); // its lampshades too
       if (!disposed) await prepare(which, g);
       if (disposed) return;
+      opens.add(g);
       loaded[which] = true;
       dirty = true;
     }));
+  /** The daylight that gets past them. */
+  const curtains = () => {
+    baker.draw(opens.amount("curtains"));
+    live.draw(opens.amount("curtains"));
+    dimReflections("down");
+  };
   let room2 = -1;
   /** Upstairs materials reflect whichever of the two rooms you are in. */
   const inRoom = (z: number) => {
@@ -374,6 +392,7 @@ export function mountHouse(
   const finish = () => {
     const done = walk?.done;
     walk = null;
+    opens.arrive(view);
     done?.();
   };
 
@@ -405,6 +424,28 @@ export function mountHouse(
     if (e.button || walk || (e.target as Element).closest("a, button")) return;
     grab = e.clientX;
   };
+  /* Pressing a thing in the room is the same as pressing its button. */
+  let pressed = [0, 0];
+  const under = (e: MouseEvent) => {
+    if (walk || !ready || poster || !(e.target instanceof Element) || e.target.closest("a, button, .c-page")) return null;
+    const box = canvas.getBoundingClientRect();
+    const way = new Vector3(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+    return pick(view, camera.position.toArray() as Vec3, way.toArray() as Vec3);
+  };
+  const onPressed = (e: PointerEvent) => (pressed = [e.clientX, e.clientY]);
+  const onTouch = (e: MouseEvent) => {
+    if (Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 6) return; // a drag
+    const o = under(e);
+    if (o) opts.onTouch(o.id);
+  };
+  const onHover = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse" || grab !== null) return;
+    const o = under(e);
+    zoneEl.style.cursor = o ? "pointer" : "";
+    if (o) zoneEl.dataset.over = o.id;
+    else delete zoneEl.dataset.over;
+    for (const { id } of OPENS) labels.get(`open-${id}`)?.toggleAttribute("data-over", id === o?.id);
+  };
   const onUp = () => (grab = null);
   const onPointer = (e: PointerEvent) => {
     if (grab !== null) {
@@ -418,6 +459,9 @@ export function mountHouse(
     py = (e.clientY / window.innerHeight) * 2 - 1;
   };
   zoneEl.addEventListener("pointerdown", onDown);
+  zoneEl.addEventListener("pointerdown", onPressed);
+  zoneEl.addEventListener("click", onTouch);
+  zoneEl.addEventListener("pointermove", onHover, { passive: true });
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
   window.addEventListener("pointermove", onPointer, { passive: true });
@@ -460,6 +504,9 @@ export function mountHouse(
         song = null;
       }
       if (tv.step(dt, reduced.matches)) dirty = true;
+      const drawn = opens.amount("curtains");
+      if (opens.step(dt, reduced.matches || poster)) dirty = true;
+      if (opens.amount("curtains") !== drawn) curtains();
       refresh();
     }
 
@@ -534,6 +581,22 @@ export function mountHouse(
         el.style.setProperty("--x", p.x.toFixed(4));
         el.style.setProperty("--y", p.y.toFixed(4));
       }
+      for (const o of OPENS) {
+        const el = labels.get(`open-${o.id}`);
+        if (!el) continue;
+        const p = project(spotOf(o, view), pose);
+        // unlike a label it doesn't wait at the edge: turn, and it is there
+        // but for the few that do; see lib/opens.ts
+        const edge = w / h / 2 - 30 / h;
+        const past = !!p && !!o.up?.waits && !o.from.includes(view) && w < h && Math.abs(p.x) > edge;
+        if (past) p.x = Math.sign(p.x) * edge;
+        el.toggleAttribute("data-past", past);
+        const in_ = p && Math.abs(p.x) < w / h / 2 - 0.02 && Math.abs(p.y) < 0.47;
+        el.style.visibility = in_ ? "visible" : "";
+        if (!in_) continue;
+        el.style.setProperty("--x", p.x.toFixed(4));
+        el.style.setProperty("--y", p.y.toFixed(4));
+      }
     }
     if (!ready) {
       ready = true;
@@ -552,6 +615,7 @@ export function mountHouse(
   ro.observe(host);
   resize();
   settle();
+  opens.setOut(view);
   raf = requestAnimationFrame(frame);
 
   const onVisibility = () => {
@@ -573,6 +637,7 @@ export function mountHouse(
       const wasUp = loaded[floorOf(zone)] && ready;
       view = id;
       cover = { ...next };
+      opens.setOut(id);
       if (reduced.matches || poster || !wasUp || !loaded[floorOf(VIEWS[id].zone)]) {
         // No walk: those who asked for less motion are simply there. Nor while
         // the house, or that floor of it, is still on its way: its still stands
@@ -592,6 +657,9 @@ export function mountHouse(
         setOut(done);
         going?.done();
       });
+    },
+    open(id) {
+      if (OPENS.find((o) => o.id === id)!.from.includes(view)) opens.set(id, !opens.is(id));
     },
     cover(c) {
       cover = { ...c };
@@ -624,6 +692,10 @@ export function mountHouse(
       finish();
       ro.disconnect();
       zoneEl.removeEventListener("pointerdown", onDown);
+      zoneEl.removeEventListener("pointerdown", onPressed);
+      zoneEl.removeEventListener("click", onTouch);
+      zoneEl.removeEventListener("pointermove", onHover);
+      zoneEl.style.cursor = "";
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("pointermove", onPointer);
@@ -646,6 +718,7 @@ export function mountHouse(
       watch.dispose();
       tv.dispose();
       live.dispose();
+      opens.dispose();
       hand.dispose();
       baker.dispose();
       for (const e of envs) e.dispose();

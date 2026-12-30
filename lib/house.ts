@@ -11,7 +11,7 @@ export type Pose = { position: Vec3; lookAt: Vec3; fov: number };
 
 export const FLOOR2 = 2.95;
 
-export type Zone = "entry" | "kitchen" | "living" | "landing" | "den" | "bedroom";
+export type Zone = "entry" | "kitchen" | "living" | "landing" | "den" | "bedroom" | "balcony";
 export type RoomId = "entry" | "kitchen" | "living" | "den" | "bedroom";
 export type Floor = "down" | "up";
 
@@ -30,7 +30,10 @@ export type ViewId =
   | "bed"
   | "stand"
   | "door"
-  | "pot";
+  | "pot"
+  | "fridge"
+  | "stove"
+  | "balcony";
 
 type View = { zone: Zone; room: RoomId; position: Vec3; lookAt: Vec3; fov: number; tall?: Partial<Pose> };
 
@@ -101,6 +104,11 @@ export const VIEWS: Record<ViewId, View> = {
   stand: { zone: "bedroom", room: "bedroom", position: [-0.3, 4.45, -0.35], lookAt: [-1.68, 3.78, -1.05], fov: 48 },
   door: { zone: "entry", room: "entry", position: [1.3, 1.5, 3.5], lookAt: [1.74, 1.2, 5.7], fov: 50 },
   pot: { zone: "kitchen", room: "kitchen", position: [0.1, 1.44, 3.4], lookAt: [-0.17, 1.0, 4.3], fov: 44 },
+  // using the kitchen: before the open fridge, and at the stove with the sink beside it
+  fridge: { zone: "kitchen", room: "kitchen", position: [-0.55, 1.42, 3.7], lookAt: [-1.72, 0.92, 4.78], fov: 60, tall: { position: [-0.5, 1.45, 3.6], lookAt: [-1.8, 0.88, 4.62], fov: 68 } },
+  stove: { zone: "kitchen", room: "kitchen", position: [-0.85, 1.52, 3.92], lookAt: [-1.08, 0.98, 5.4], fov: 64, tall: { position: [-0.86, 1.52, 3.75], lookAt: [-0.95, 0.98, 5.4], fov: 74 } },
+  // out of the living room door, at the rail
+  balcony: { zone: "balcony", room: "living", position: [-0.8, 1.56, -3.55], lookAt: [-0.7, 0.35, -12], fov: 56, tall: { fov: 66 } },
 };
 
 export function poseOf(id: ViewId, shape: "wide" | "tall"): Pose {
@@ -109,6 +117,17 @@ export function poseOf(id: ViewId, shape: "wide" | "tall"): Pose {
   // a phone is narrow, so it stands back by opening the lens
   return { position, lookAt, fov: Math.min(66, fov + 14), ...tall };
 }
+
+/** Whether a thing opens a site of its own, not a page of the house. */
+export const leaves = (href: string) => href.startsWith("https://");
+
+/** Places to stand inside a room, by the part after the #, and what is said there. */
+export const STANDS: { id: ViewId; href: string; line: string; back: { name: string; href: string } }[] = [
+  { id: "balcony", href: "/#balcony", line: "The balcony.", back: { name: "Back inside", href: "/" } },
+  { id: "fridge", href: "/#fridge", line: "The fridge.", back: { name: "Back to the kitchen", href: "/#kitchen" } },
+  { id: "stove", href: "/#stove", line: "The stove.", back: { name: "Back to the kitchen", href: "/#kitchen" } },
+  { id: "pot", href: "/#fondue", line: "The fondue pot.", back: { name: "Back to the kitchen", href: "/#kitchen" } },
+];
 
 export const ROOMS: { id: RoomId; name: string; href: string; line: string }[] = [
   { id: "entry", name: "Front door", href: "/#entry", line: "The front door. Say hello." },
@@ -132,11 +151,13 @@ export const DOORS = [
 ] as const;
 
 export type Spot = {
-  id: ViewId | "stairs";
+  /** The view it is seen from, where it has one of its own. */
+  id: ViewId | "stairs" | "letter";
   room: RoomId;
   title: string;
   /** The thing itself. */
   object: string;
+  /** A page beside the view; or, with https, a site of its own in a new tab. */
   href: string;
   /** Where the label points. */
   at: Vec3;
@@ -147,6 +168,7 @@ export const SPOTS: Spot[] = [
   { id: "library", room: "living", object: "The bookshelf", title: "Library", href: LIBRARY, at: [2.1, 0.9, -1.9] },
   { id: "chess", room: "living", object: "The chessboard", title: "Life", href: "/life", at: [-0.4, 0.52, -0.82] },
   { id: "stairs", room: "living", object: "Upstairs, in the den", title: "Work & projects", href: "/#den", at: [1.5, 0.62, 0.1] },
+  { id: "balcony", room: "living", object: "Step outside", title: "Balcony", href: "/#balcony", at: [-0.93, 1.72, -3.2] },
   { id: "desk", room: "den", object: "The desk", title: "Work", href: "/work", at: [-1.2, 3.74, 7.1] },
   { id: "screens", room: "den", object: "The screens", title: "Projects", href: "/projects", at: [-0.55, 4.34, 7.5] },
   { id: "gallery", room: "den", object: "The photo wall", title: "Places", href: "/places", at: [-2.38, 4.3, 6.5] },
@@ -155,9 +177,17 @@ export const SPOTS: Spot[] = [
   { id: "stand", room: "bedroom", object: "The suit stand", title: "Wardrobe", href: "/life#wardrobe", at: [-1.51, 4.22, -1.02] },
   { id: "door", room: "entry", object: "The front door", title: "Contact", href: "/contact", at: [1.72, 1.36, 5.62] },
   { id: "pot", room: "kitchen", object: "The fondue pot", title: "At home", href: "/life#home", at: [-0.17, 1.2, 4.3] },
+  // named for what it is, not where it goes: the surprise is the point
+  { id: "letter", room: "kitchen", object: "From two libertines", title: "A love letter", href: "https://casanova.quentin.software", at: [0.121, 0.945, 4.33] },
 ];
 
-const HASH_ROOMS: Record<string, RoomId> = { "#entry": "entry", "#kitchen": "kitchen", "#den": "den", "#bedroom": "bedroom" };
+const HASH_ROOMS: Record<string, ViewId> = {
+  "#entry": "entry",
+  "#kitchen": "kitchen",
+  "#den": "den",
+  "#bedroom": "bedroom",
+  ...Object.fromEntries(STANDS.map((s) => [s.href.slice(1), s.id])),
+};
 /** Parts of /life that are about a thing in the house; the rest is seen from the chessboard. */
 const LIFE_THINGS: Record<string, ViewId> = { "#things": "watch", "#home": "pot", "#wardrobe": "stand" };
 
@@ -195,6 +225,7 @@ export function viewFor(path: string, hash: string): ViewId | null {
 const TOWARD_LANDING: Partial<Record<Zone, { next: Zone; via: Vec3[] }>> = {
   entry: { next: "living", via: [[0.95, 1.54, 2.7]] },
   kitchen: { next: "living", via: [[0.7, 1.54, 2.75]] },
+  balcony: { next: "living", via: [[-0.93, 1.55, -3.3], [-0.93, 1.54, -2.5]] },
   living: { next: "landing", via: [[0.8, 1.54, -0.9], [1.72, 1.6, -1.15], [1.94, 1.74, -0.4], [1.94, 4.4, 3.1], [1.6, 4.5, 3.8]] },
   den: { next: "landing", via: [[0.95, 4.5, 4.45], [1.0, 4.5, 3.85]] },
   bedroom: { next: "landing", via: [[0.95, 4.5, 0.5], [0.95, 4.5, 3.2]] },

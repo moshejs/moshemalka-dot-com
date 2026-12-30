@@ -38,22 +38,61 @@ def flap(a0, a1, y0, y1, face, side=False):
     else:
         pull((a0 + a1) / 2, y0 + w / 2, face, 0.14, "x")
 
+def hollow(x0, x1, y0, y1, zf, zb, shelves, t=0.018):
+    """A cupboard you can look into, its front edges just behind the door."""
+    with part("inside"):
+        for a, b in ((x0, x0 + t), (x1 - t, x1)):
+            wood(a, b, y0, y1, zf, zb)
+        for a, b in ((y0, y0 + t), (y1 - t, y1)):
+            wood(x0 + t, x1 - t, a, b, zf, zb)
+        wood(x0 + t, x1 - t, y0 + t, y1 - t, zb - 0.012, zb)
+        for y in shelves:
+            wood(x0 + t, x1 - t, y - t, y, zf + 0.03, zb - 0.012)
+        light("AREA", ((x0 + x1) / 2, y1 - t - 0.004, zf + 0.045), 0.42 * (x1 - x0) / 0.36, (1, 0.86, 0.68), x1 - x0 - 0.08, ((x0 + x1) / 2, y0, zf + 0.16), 0.05)
+        for y in shelves:
+            light("AREA", ((x0 + x1) / 2, y - t - 0.003, zf + 0.05), 0.22 * (x1 - x0) / 0.36, (1, 0.86, 0.68), x1 - x0 - 0.08, ((x0 + x1) / 2, y - 1, zf + 0.14), 0.03)
+
+def glass_(at, r=0.032, h=0.1, colour="frost"):
+    paint(lathe([(0, 0.004), (r * 0.8, 0.004), (r, h), (r - 0.002, h), (r * 0.8 - 0.002, 0.01), (0, 0.01)], at, "kitchen-gloss", 24), colour)
+
+def plates(at, r, n, colour="white"):
+    for i in range(n):
+        paint(lathe([(0, 0.002), (r * 0.6, 0.002), (r, 0.012), (r, 0.0145), (r * 0.6, 0.006), (0, 0.006)], (at[0], at[1] + i * 0.0085, at[2]), "kitchen-gloss", 32), colour)
+
+def bowl(at, r, h, colour):
+    paint(lathe([(0, 0), (r * 0.45, 0), (r * 0.5, 0.004), (r * 0.85, h * 0.5), (r, h), (r - 0.004, h), (r * 0.82, h * 0.52), (r * 0.45, 0.01), (0, 0.008)], at, "kitchen-gloss", 28), colour)
+
 def wall_cupboards():
     z = FRONT - DEEP
     c0, c1 = COOK
     mid = (c0 + c1) / 2
     side = -X + DEEP  # the front of the short return along the side wall
     # carcasses, then the doors on them; a plain board closes the gap to the ceiling
-    wood(c1, RUN, UP0, H, z + 0.0185, FRONT)
+    in_ = z + 0.0185
+    hollow(c1, RUN, UP0, UP1, in_, FRONT, (1.76, 2.1))
+    wood(c1, RUN, UP1, H, in_, FRONT)
     wood(c0, c1, 1.835, H, z + 0.0185, FRONT)
-    wood(side - 0.02, c0, UP0 + 0.03, H, z + 0.0185, FRONT)
-    door_z(c1, RUN, UP0, UP1, z, -1, UP0 + 0.13)
-    door_z(mid, c1, 1.835, UP1, z, -1, 1.96)
-    door_z(c0, mid, 1.835, UP1, z, 1, 1.96)
     e = side + 0.13
     w = (c0 - e) / 4
-    for i in range(4):
-        door_z(c0 - (i + 1) * w, c0 - i * w, 1.8, UP1, z, 1 if i % 2 else -1, 1.93)
+    wood(side - 0.02, c0 - 2 * w, UP0 + 0.03, H, in_, FRONT)
+    wood(c0 - 2 * w, c0, UP0 + 0.03, 1.8, in_, FRONT)
+    wood(c0 - 2 * w, c0, UP1, H, in_, FRONT)
+    hollow(c0 - 2 * w, c0, 1.8, UP1, in_, FRONT, (2.11,))
+    with part("inside"):  # crockery in the tall one, glasses in the pair
+        t = 0.018
+        plates((-0.3, UP0 + t, z + 0.17), 0.125, 8); plates((0.0, UP0 + t, z + 0.17), 0.095, 7, "cream")
+        for i, (x, c) in enumerate(((-0.35, "white"), (-0.24, "navy"), (-0.13, "white"), (-0.02, "red"), (0.08, "white"))):
+            mug((x, 1.76, z + 0.13 + 0.03 * (i % 2)), 1.2 + i * 0.5)
+            bowl((x + 0.01, 2.1, z + 0.17), 0.05, 0.045, c)
+        for i in range(8):
+            glass_((c0 - 0.06 - (i % 4) * 0.08, 1.818 + (0.292 if i > 3 else 0), z + 0.12 + 0.05 * (i % 2)), 0.031, 0.1 if i < 4 else 0.13, ("navy", "frost", "orange", "leaf")[i % 4] if i < 4 else "frost")
+    with part("cup-tall"):
+        door_z(c1, RUN, UP0, UP1, z, -1, UP0 + 0.13)
+    door_z(mid, c1, 1.835, UP1, z, -1, 1.96)
+    door_z(c0, mid, 1.835, UP1, z, 1, 1.96)
+    for i, name in enumerate(("cup-right", "cup-left", "", "")):
+        with part(name):
+            door_z(c0 - (i + 1) * w, c0 - i * w, 1.8, UP1, z, 1 if i % 2 else -1, 1.93)
     for i in range(2):
         flap(c0 - (i + 1) * 2 * w, c0 - i * 2 * w, UP0 + 0.03, 1.8, z)
     door_z(side + 0.001, e, UP0 + 0.03, UP1, z, 1, UP0 + 0.16)
@@ -194,7 +233,25 @@ def arc(x0, x1, y0, y1, z, bulge, back, mat, ext=(0, 0), bake="lm", bevel=0.003)
 def cooker():
     c0, c1 = COOK[0] + 0.003, COOK[1] - 0.003
     x = (c0 + c1) / 2
-    span(c0, c1, 0.05, 0.9, 5.095, FRONT - 0.03, "black", 0.002)
+    a, b, y0, y1, zf, zb = x - 0.285, x + 0.285, 0.32, 0.715, 5.1025, FRONT - 0.03
+    with part("inside"):  # round the oven, and what is in it
+        span(c0, c1, 0.05, y0, zf, zb, "black", 0); span(c0, c1, y1, 0.9, zf, zb, "black", 0)
+        span(c0, a, y0, y1, zf, zb, "black", 0); span(b, c1, y0, y1, zf, zb, "black", 0)
+        span(a, b, y0, y1, 5.6, zb, "black", 0)
+        i = 0.004
+        for s in ((a, a + i, y0, y1), (b - i, b, y0, y1), (a, b, y0, y0 + i), (a, b, y1 - i, y1)):
+            span(*s, zf + 0.004, 5.6, "kitchen-enamel", 0)
+        span(a, b, y0, y1, 5.592, 5.6, "kitchen-enamel", 0)
+        for y in (0.42, 0.6):
+            for k in range(13):
+                sweep([(a + 0.02 + k * (b - a - 0.04) / 12, y, zf + 0.03), (a + 0.02 + k * (b - a - 0.04) / 12, y, 5.585)], 0.0018, "kitchen-steel", 6)
+            for zz in (zf + 0.03, 5.585):
+                sweep([(a + 0.006, y, zz), (b - 0.006, y, zz)], 0.003, "kitchen-steel", 6)
+        span(x - 0.2, x + 0.2, 0.424, 0.434, 5.16, 5.5, "black", 0.004, bake="vc")
+        # a loaf, for the fondue: scored across the top
+        crumb = lambda d: 1 + 0.05 * math.sin(d.x * 26) * max(0, d.y) - 0.35 * max(0, -d.y - 0.3)
+        blob((x, 0.478, 5.31), (0.15, 0.058, 0.068), "spoon", n=44, m=22, shape=crumb)
+        light("AREA", (x, y1 - 0.012, 5.2), 1.5, (1, 0.72, 0.42), 0.4, (x, 0.4, 5.34), 0.08)
     # hob, with a raised lip
     span(c0, c1, 0.9, TOP - 0.004, 5.068, FRONT - 0.08, "screen", 0.006, 3)
     # sloping panel and its four knobs
@@ -207,10 +264,13 @@ def cooker():
                 o.rotation_euler = (math.pi / 2, 0, 0)
             o.matrix_basis = Matrix.Translation(P(x + dx, 0.842, 5.062)) @ Matrix.Rotation(-math.pi / 2 - 0.16, 4, "X") @ Matrix.LocRotScale(o.location, o.rotation_euler, None)
     # oven door: window and a bowed bar
+    state["part"] = "oven"
     arc(c0 + 0.002, c1 - 0.002, 0.265, 0.775, 5.075, 0.008, 5.1, "kitchen-steel")
+    span(x - 0.27, x + 0.27, 0.335, 0.7, 5.099, 5.112, "kitchen-enamel", 0.004)
     arc(x - 0.23, x + 0.23, 0.36, 0.62, 5.0745, 0.0085, 5.09, "screen", (0.147, 0.147), bevel=0.002)
     bow = [(x + dx, 0.725, z) for dx, z in ((-0.345, 5.074), (-0.34, 5.045), (-0.3, 5.026), (-0.15, 5.014), (0, 5.01), (0.15, 5.014), (0.3, 5.026), (0.34, 5.045), (0.345, 5.074))]
     sweep(smooth_path(bow, 5), 0.0125, "kitchen-steel", 12)
+    state["part"] = ""
     arc(c0 + 0.002, c1 - 0.002, 0.07, 0.255, 5.075, 0.008, 5.1, "kitchen-steel")
     # the panel at the back: arched, a black foot under it
     top = [(c1 - 0.004 - (c1 - c0 - 0.008) * i / 16, 1.115 + 0.055 * (1 - (i / 8 - 1) ** 2)) for i in range(17)]
@@ -240,16 +300,35 @@ def cooker():
 def microwave():
     c0, c1 = COOK[0] + 0.003, COOK[1] - 0.003
     y0, y1, z = 1.425, 1.832, 5.345
-    span(c0, c1, y0, y1, z + 0.002, FRONT, "black", 0.002)
     L = c1 - c0
     cut = c0 + 0.155  # the door stops here, the buttons begin
+    a, b, lo, hi, zf, zb = cut + 0.05, c1 - 0.03, y0 + 0.04, y1 - 0.05, z + 0.022, 5.62
+    span(c0, a, y0, y1, z + 0.022, FRONT, "black", 0)
+    with part("inside"):
+        span(b, c1, y0, y1, zf, FRONT, "black", 0); span(a, b, y0, lo, zf, FRONT, "black", 0)
+        span(a, b, hi, y1, zf, FRONT, "black", 0); span(a, b, lo, hi, zb, FRONT, "black", 0)
+        i = 0.004
+        for s in ((a, a + i, lo, hi), (b - i, b, lo, hi), (a, b, lo, lo + i), (a, b, hi - i, hi)):
+            span(*s, zf + 0.004, zb, "kitchen-liner", 0)
+        span(a, b, lo, hi, zb - 0.006, zb, "kitchen-liner", 0)
+        m = (a + b) / 2
+        lathe([(0, 0.006), (0.125, 0.006), (0.13, 0.012), (0.127, 0.013), (0, 0.01)], (m, lo + 0.004, 5.49), "kitchen-shelf", 40)
+        bowl((m, lo + 0.018, 5.49), 0.07, 0.055, "navy")
+        paint(lathe([(0, 0.05), (0.04, 0.049), (0.062, 0.044)], (m, lo + 0.018, 5.49), "kitchen-gloss", 28), "orange")
+        light("AREA", (m, hi - 0.008, 5.46), 0.7, (1, 0.88, 0.7), 0.3, (m, lo, 5.49), 0.12)
+    state["part"] = "microwave"
     arc(cut + 0.001, c1, y0 + 0.004, y1, z, 0.026, z + 0.02, "kitchen-steel", (cut - c0, 0))
+    state["part"] = ""
     arc(c0, cut - 0.001, y0 + 0.004, y1, z, 0.026, z + 0.02, "kitchen-steel", (0, c1 - cut))
+    state["part"] = "microwave"
     arc(cut + 0.075, c1 - 0.05, y0 + 0.055, y1 - 0.075, z - 0.0015, 0.026, z + 0.01, "screen", (cut + 0.075 - c0, 0.05), bevel=0.001)
+    state["part"] = ""
     arc(c0 + 0.02, cut - 0.012, y0 + 0.055, y1 - 0.075, z - 0.0015, 0.026, z + 0.01, "screen", (0.02, c1 - cut + 0.012), bevel=0.001)
+    state["part"] = "microwave"
     hx = cut + 0.034
     hz = z - 0.026 * (1 - ((2 * hx - c0 - c1) / L) ** 2)
     sweep(smooth_path([(hx, y0 + 0.05, hz + 0.004), (hx, y0 + 0.062, hz - 0.018), (hx, y0 + 0.11, hz - 0.034), (hx, (y0 + y1) / 2 - 0.01, hz - 0.042), (hx, y1 - 0.13, hz - 0.034), (hx, y1 - 0.082, hz - 0.018), (hx, y1 - 0.07, hz + 0.004)], 5), 0.0115, "kitchen-steel", 12)
+    state["part"] = ""
 
 def dishwasher():
     a, b = -1.808, -1.214
@@ -260,7 +339,7 @@ def dishwasher():
 
 def fridge():
     x0, z0, z1 = -X + 0.02, 4.185, 4.935
-    span(x0, -1.745, 0.03, 1.765, z0 + 0.004, z1 - 0.004, "black", 0.006, 2)
+    larder(x0, -1.745, z0 + 0.004, z1 - 0.004)
     def door(y0, y1):  # a slight bow, rounded at the edges
         n, face = 12, -1.672
         c, h = (z0 + z1) / 2, (z1 - z0) / 2
@@ -272,11 +351,108 @@ def fridge():
         pts += [(face + 0.016 * (1 - (i / 6 - 1) ** 2), c + (h - r) * (i / 6 - 1)) for i in range(n + 1)]
         pts += [(a, 2 * c - b) for a, b in pts[4::-1]]
         sheet(pts + [(-1.74, z1), (-1.74, z0)], y1 - y0, (0, y0, 0), "kitchen-steel", 0.006, seg=3)
-    door(0.06, 1.165)
-    door(1.198, 1.785)
+    def lining(y0, y1, bins):  # the seal, the white inner skin and its racks
+        a, b = z0 + 0.05, z1 - 0.05
+        for s in ((y0 - 0.025, y0 - 0.005, a - 0.025, b + 0.025), (y1 + 0.005, y1 + 0.025, a - 0.025, b + 0.025),
+                  (y0 - 0.005, y1 + 0.005, a - 0.025, a - 0.005), (y0 - 0.005, y1 + 0.005, b + 0.005, b + 0.025)):
+            span(-1.7475, -1.739, *s, "kitchen-seat", 0)
+        span(-1.772, -1.7395, y0 + 0.02, y1 - 0.02, a + 0.015, b - 0.015, "kitchen-liner", 0.008, 2)
+        for y in bins:
+            span(-1.862, -1.77, y, y + 0.007, a + 0.03, b - 0.03, "kitchen-liner", 0.002)
+            span(-1.865, -1.86, y, y + 0.06, a + 0.03, b - 0.03, "kitchen-shelf", 0.001)
+            for zz in (a + 0.03, b - 0.036):
+                span(-1.862, -1.77, y, y + 0.06, zz, zz + 0.006, "kitchen-liner", 0.002)
+    with part("fridge"):
+        door(0.06, 1.165)
+        lining(0.1, 1.135, (0.17, 0.5, 0.82))
+        x = -1.815
+        for i, (z, r, h, c, cap) in enumerate(((4.33, 0.036, 0.25, "white", "navy"), (4.42, 0.034, 0.27, "orange", "white"), (4.52, 0.034, 0.24, "leaf", "ink"), (4.62, 0.036, 0.26, "frost", "red"))):
+            flask((x, 0.177, z), r, h, c, cap)
+        for z, r, h, c, cap in ((4.33, 0.03, 0.15, "mustard", "ink"), (4.41, 0.028, 0.17, "red", "white"), (4.5, 0.032, 0.11, "leaf", "white"), (4.6, 0.03, 0.13, "coffee", "mustard"), (4.7, 0.03, 0.12, "cheese", "red")):
+            flask((x, 0.507, z), r, h, c, cap)
+        for z, c in ((4.36, "cheese"), (4.5, "cream"), (4.64, "frost")):
+            paint(span(x - 0.03, x + 0.03, 0.828, 0.868, z - 0.05, z + 0.05, "entry-paint", 0.004, 2, "vc"), c)
+    with part("freezer"):
+        door(1.198, 1.785)
+        lining(1.225, 1.72, (1.29,))
+        for z, c in ((4.36, "leaf"), (4.5, "navy"), (4.65, "red")):
+            paint(span(-1.845, -1.795, 1.298, 1.43, z - 0.055, z + 0.055, "entry-paint", 0.008, 2, "vc"), c)
     span(-1.74, -1.685, 1.166, 1.197, z0 + 0.012, z1 - 0.012, "kitchen-seat", 0.002)  # the dark gap between them
     for z in (z0 + 0.06, z1 - 0.06):
         cyl(0.02, 0.03, (-1.8, 0.017, z), "black", 16)
+
+def flask(at, r, h, colour, cap):
+    """A plain bottle or jar, no label: straight, or with a neck if it is tall."""
+    x, y, z = at
+    neck = r * 0.45 if h > 0.2 else r * 0.9
+    paint(lathe([(0, 0), (r - 0.003, 0), (r, 0.003), (r, h * 0.62), (neck, h * 0.84), (neck, h * 0.92), (0, h * 0.92)], at, "kitchen-gloss", 22), colour)
+    paint(lathe([(neck + 0.003, h * 0.9), (neck + 0.003, h - 0.002), (neck + 0.001, h), (0, h)], at, "kitchen-gloss", 18), cap)
+
+def larder(x0, x1, z0, z1):
+    """The fridge and freezer behind their doors, and what is kept there."""
+    a, b = z0 + 0.046, z1 - 0.046
+    with part("inside"):
+        k = 0.01
+        for s in ((x0, x0 + k, 0.03, 1.765, z0, z1), (x0 + k, x1, 0.03, 1.765, z0, z0 + k), (x0 + k, x1, 0.03, 1.765, z1 - k, z1),
+                  (x0 + k, x1, 1.755, 1.765, z0 + k, z1 - k), (x0 + k, x1, 0.03, 0.04, z0 + k, z1 - k)):
+            span(*s, "black", 0)
+        white = lambda *s: span(*s, "kitchen-liner", 0)
+        white(x0 + k, x1, 0.04, 1.755, z0 + k, a); white(x0 + k, x1, 0.04, 1.755, b, z1 - k)
+        white(x0 + k, x1, 0.04, 0.1, a, b); white(x0 + k, x1, 1.135, 1.225, a, b); white(x0 + k, x1, 1.72, 1.755, a, b)
+        white(x0 + k, x0 + 0.05, 0.1, 1.135, a, b); white(x0 + k, x0 + 0.05, 1.225, 1.72, a, b)
+        back, edge = x0 + 0.051, -1.885
+        shelf = lambda y: (span(back, edge - 0.006, y - 0.006, y, a + 0.002, b - 0.002, "kitchen-shelf", 0), span(edge - 0.006, edge, y - 0.01, y + 0.004, a + 0.002, b - 0.002, "kitchen-steel", 0.001, bake="vc"))
+        for y in (0.385, 0.63, 0.88):
+            shelf(y)
+        # the drawer at the bottom, and greens in it
+        span(edge - 0.008, edge - 0.002, 0.108, 0.355, a + 0.012, b - 0.012, "kitchen-shelf", 0.001)
+        span(edge - 0.012, edge + 0.004, 0.355, 0.372, a + 0.012, b - 0.012, "kitchen-liner", 0.003)
+        curl = lambda d: 1 + 0.13 * math.sin(9 * d.x + 4 * d.y) * math.sin(8 * d.z + 5 * d.y)
+        blob((-2.07, 0.2, 4.4), (0.1, 0.09, 0.1), "leaf", n=30, m=20, shape=curl)
+        blob((-2.04, 0.17, 4.6), (0.08, 0.065, 0.08), "leaf", n=30, m=20, shape=curl)
+        for i, (x, z) in enumerate(((-1.99, 4.72), (-2.07, 4.77), (-2.0, 4.82), (-2.12, 4.7))):
+            blob((x, 0.14, z), (0.036, 0.034, 0.036), "red")
+        # lowest shelf: eggs in their tray, a pot, lemons
+        paint(span(-2.14, -1.91, 0.387, 0.412, 4.27, 4.41, "entry-paint", 0.004, 2, "vc"), "slate")
+        for i in range(10):
+            blob((-1.935 - (i % 5) * 0.045, 0.424, 4.305 + (i // 5) * 0.07), (0.019, 0.025, 0.019), "cream", n=14, m=9)
+        paint(lathe([(0, 0), (0.085, 0), (0.09, 0.006), (0.09, 0.1), (0, 0.1)], (-2.02, 0.385, 4.56), "kitchen-gloss", 34), "navy")
+        paint(lathe([(0.094, 0.1), (0.094, 0.108), (0.03, 0.118), (0.012, 0.12), (0.012, 0.13), (0.02, 0.136), (0.018, 0.146), (0, 0.147)], (-2.02, 0.385, 4.56), "kitchen-gloss", 34), "navy")
+        for x, z in ((-1.95, 4.73), (-1.96, 4.81), (-2.04, 4.77)):
+            blob((x, 0.415, z), (0.037, 0.03, 0.03), "mustard")
+        # middle: the cheeses for the fondue, and two boxes of leftovers
+        for i, (x, z, c) in enumerate(((-2.0, 4.36, "cheese"), (-2.03, 4.5, "mustard"))):
+            sheet([(x + 0.09, z - 0.06), (x + 0.09, z + 0.05), (x - 0.1, z)], 0.07 - i * 0.015, (0, 0.63, 0), "entry-paint", 0.003, bake="vc")
+            paint(bpy.context.scene.collection.objects[-1], c)
+        for y, c in ((0.63, "red"), (0.7, "navy")):
+            paint(span(-2.1, -1.92, y, y + 0.055, 4.63, 4.82, "entry-paint", 0.008, 2, "vc"), "frost")
+            paint(span(-2.105, -1.915, y + 0.055, y + 0.067, 4.625, 4.825, "entry-paint", 0.004, 2, "vc"), c)
+        # top: jars, a bowl of berries, butter
+        for x, z, r, h, c, cap in ((-1.94, 4.29, 0.036, 0.11, "leaf", "white"), (-2.04, 4.33, 0.036, 0.13, "coffee", "mustard"), (-1.95, 4.39, 0.034, 0.1, "red", "cream")):
+            flask((x, 0.88, z), r, h, c, cap)
+        bowl((-1.99, 0.88, 4.55), 0.08, 0.06, "white")
+        for i in range(19):
+            t, q = i * 2.4, 0.013 * math.sqrt(i)
+            blob((-1.99 + q * math.cos(t), 0.938 - q * 0.12, 4.55 + q * math.sin(t)), (0.0115, 0.011, 0.0115), "navy" if i % 3 else "red", n=10, m=7)
+        paint(span(-2.02, -1.92, 0.884, 0.93, 4.7, 4.84, "entry-paint", 0.006, 2, "vc"), "cheese")
+        # the freezer: tubs, bags, ice
+        for x, z, r, h, c, cap in ((-1.97, 4.33, 0.058, 0.11, "cream", "coffee"), (-1.96, 4.47, 0.058, 0.11, "red", "white")):
+            paint(lathe([(0, 0), (r - 0.008, 0), (r, h), (0, h)], (x, 1.225, z), "kitchen-gloss", 28), c)
+            paint(lathe([(r + 0.003, h - 0.012), (r + 0.003, h), (0, h + 0.002)], (x, 1.225, z), "kitchen-gloss", 28), cap)
+        for i, c in enumerate(("leaf", "orange", "leaf")):
+            blob((-2.03, 1.258 + i * 0.05, 4.7), (0.12, 0.031, 0.12), c, n=24, m=12, shape=lambda d: 1 + 0.07 * math.sin(7 * d.x + i) * math.sin(6 * d.z))
+        shelf(1.5)
+        paint(span(-2.13, -1.91, 1.5, 1.535, 4.28, 4.4, "entry-paint", 0.004, 2, "vc"), "frost")
+        paint(span(-2.13, -1.91, 1.536, 1.571, 4.28, 4.4, "entry-paint", 0.004, 2, "vc"), "white")
+        paint(span(-2.14, -1.92, 1.5, 1.56, 4.5, 4.78, "entry-paint", 0.006, 2, "vc"), "navy")
+        cool = (0.9, 0.97, 1)
+        span(-2.1, -1.95, 1.1285, 1.134, 4.46, 4.66, "kitchen-coldlight", 0)
+        span(-2.1, -1.95, 1.7135, 1.719, 4.48, 4.64, "kitchen-coldlight", 0)
+        light("AREA", (-1.93, 1.12, 4.56), 2.0, cool, 0.4, (-2.02, 0.2, 4.56), 0.12)
+        light("AREA", (-1.93, 1.705, 4.56), 0.9, cool, 0.4, (-2.0, 1.2, 4.56), 0.12)
+        for y in (0.25, 0.55, 0.8, 1.02):
+            light("POINT", (-1.876, y, 4.56), 0.22, cool, 0.02)
+        light("POINT", (-1.876, 1.42, 4.56), 0.22, cool, 0.02)
 
 def stool(at, turn):
     """Black, stitched into channels, on a gas-lift post. Faces +x before turning."""
@@ -397,7 +573,10 @@ def fondue(x, z):
     fork((x - 0.03, y + 0.045, z + 0.02), (x + 0.118, y + 0.225, z - 0.05), tips[0])
     fork((x + 0.02, y + 0.045, z - 0.01), (x - 0.135, y + 0.21, z + 0.03), tips[1])
     fork((x + 0.135, TOP + 0.0055, z + 0.13), (x + 0.175, TOP + 0.0055, z - 0.125), tips[2])
-    fork((x + 0.165, TOP + 0.0055, z + 0.125), (x + 0.215, TOP + 0.0055, z - 0.12), tips[3])
+    with part("fork"):  # this one can be used; its bread waits on it
+        fork((x + 0.165, TOP + 0.0055, z + 0.125), (x + 0.215, TOP + 0.0055, z - 0.12), tips[3])
+    with part("bread"):
+        paint(box(0.023, 0.021, 0.023, (x + 0.1655, TOP + 0.0112, z + 0.122), "entry-paint", 0.004, 0.3, 2, "vc"), "cream")
 
 def mug(at, turn):
     r, h = 0.041, 0.096
@@ -436,6 +615,8 @@ def crock(x, z):
         disc(r - 0.001, 0.016, (jx, TOP + h + 0.008, jz), "black", 20)
 
 def build():
+    b = next(n for n in material("kitchen-shelf").node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Alpha"].default_value = MATS["kitchen-shelf"]["opacity"]
     span(-X, -0.4, 0, 0.006, 3.97, 5.2, "kitchen-tile", 0)
     span(-X, -0.4, 0, 0.008, 3.945, 3.97, "walnut", 0.002)
     base([(-X, 4.1), (-X, 4.158)][::-1])

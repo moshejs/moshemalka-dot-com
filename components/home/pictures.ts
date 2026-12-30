@@ -5,7 +5,7 @@ import { ENTRY } from "./pictures/entry";
 import { LIVING } from "./pictures/living";
 
 /**
- * What hangs on the walls. The frames are modelled in scripts/house; the images
+ * What hangs on the walls, and the love letter on the counter. The frames are modelled in scripts/house; the images
  * in them are put up live by ./scene, so a picture can change without baking
  * the house again. Each area lists its own in ./pictures.
  */

@@ -1,8 +1,11 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
   Color,
   DataTexture,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -20,7 +23,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { innerShare, type Daylight } from "@/lib/daylight";
 import { FLOOR2, type Floor } from "@/lib/house";
 import { buildWatch, type Watch } from "@/components/watch/scene";
-import type { Lamp } from "./baked";
+import { BEHIND, type Lamp } from "./baked";
 import { City } from "./city";
 import { PICTURES, type Picture } from "./pictures";
 import { drawGlow, texture } from "./textures";
@@ -103,11 +106,31 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   up.add(pane);
   // panes of glass, seen only by what they reflect
   const glass = new MeshStandardMaterial({ color: "#000000", roughness: 0.03, transparent: true, opacity: 0.16, depthWrite: false });
-  for (const [g, y] of [[down, 0], [up, F]] as const) {
-    const m = new Mesh(new PlaneGeometry(DOOR.r - DOOR.l, DOOR.top), glass);
-    m.position.set(DOOR_MID, y + DOOR.top / 2, BACK - 0.06);
-    g.add(m);
+  const sheet = (w: number, h: number, at: Place, parent: Group, part?: string, turn = 0) => {
+    const m = new Mesh(new PlaneGeometry(w, h), glass);
+    m.position.set(...at);
+    m.rotation.y = turn;
+    if (part) m.userData.part = part; // it goes with its frame; see ./opens
+    parent.add(m);
+  };
+  sheet(DOOR.r - DOOR.l, DOOR.top, [DOOR_MID, F + DOOR.top / 2, BACK - 0.06], up);
+  sheet(0.76, 2.1, [-1.6, DOOR.top / 2, BACK - 0.095], down);
+  sheet(0.77, 2.1, [-0.83, DOOR.top / 2, BACK - 0.05], down, "balcony");
+  sheet(0.44, 1.08, [1.33, F + 1.45, BACK2 - 0.063], up, "sash", Math.PI);
+  sheet(0.45, 1.1, [1.79, F + 1.45, BACK2 - 0.03], up, undefined, Math.PI);
+
+  // the ends of the balcony, from the rail back to the wall, which only shows from out there
+  const iron = new MeshStandardMaterial({ color: "#151312", roughness: 0.5, metalness: 0.6 });
+  const bars = new InstancedMesh(new BoxGeometry(1, 1, 1), iron, 2 * 13);
+  const bar = new Matrix4();
+  let n = 0;
+  for (const x of [DOOR_MID - 1.7, DOOR_MID + 1.7]) {
+    const z = BACK - 0.8;
+    bars.setMatrixAt(n++, bar.makeScale(0.036, 0.036, 1.32).setPosition(x, 1.04, z));
+    bars.setMatrixAt(n++, bar.makeScale(0.02, 0.02, 1.32).setPosition(x, 0.08, z));
+    for (let i = 0; i < 11; i++) bars.setMatrixAt(n++, bar.makeScale(0.011, 0.96, 0.011).setPosition(x, 0.56, z - 0.6 + i * 0.12));
   }
+  down.add(bars);
 
   /* ── TV and screens ── */
   const screen = (map: Texture, w: number, h: number, at: Place, turn: number, parent: Object3D, level: number) => {
@@ -132,24 +155,27 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   }
 
   /* ── The pictures in the frames on the walls; see ./pictures ── */
-  const hung: { m: MeshBasicMaterial; level: number; here: boolean; inner: number }[] = [];
+  const hung: { m: MeshBasicMaterial; level: number; here: boolean; inner: number; floor: Floor }[] = [];
+  /** How far the curtains downstairs are drawn. */
+  let drawn = 0;
   let hour: Daylight | null = null;
   const LAMPLIT = new Color("#ffe9cf");
   /** How strong the lamps are in a room; see lib/daylight.ts. */
   const lampsAt = (d: Daylight, inner: number) => d.lampLevel + (d.innerLevel - d.lampLevel) * inner;
   /** A picture has no light of its own: lamps in the evening, the window by day. */
-  const show = ({ m, level, here, inner }: (typeof hung)[number]) => {
+  const show = ({ m, level, here, inner, floor }: (typeof hung)[number]) => {
     if (!hour) return;
     const { skyColor } = hour;
     m.color.copy(LAMPLIT).multiplyScalar(lampsAt(hour, inner));
-    m.color.r += skyColor[0] * 0.34;
-    m.color.g += skyColor[1] * 0.34;
-    m.color.b += skyColor[2] * 0.34;
+    const sky = 0.34 * (floor === "down" ? 1 - BEHIND * drawn : 1);
+    m.color.r += skyColor[0] * sky;
+    m.color.g += skyColor[1] * sky;
+    m.color.b += skyColor[2] * sky;
     m.color.multiplyScalar(here ? level : level * 0.02);
   };
   const picture = ({ url, w, h, at, turn, lean = 0, level, floor }: Picture, parent: Object3D) => {
     const m = new MeshBasicMaterial({ map: plain });
-    const own = { m, level, here: false, inner: innerShare(at[2]) };
+    const own = { m, level, here: false, inner: innerShare(at[2]), floor };
     hung.push(own);
     const mesh = new Mesh(new PlaneGeometry(w, h), m);
     mesh.position.set(...at);
@@ -216,6 +242,10 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
     key.color.setRGB(LAMPLIGHT.r * d.lampLevel + r * 0.36, LAMPLIGHT.g * d.lampLevel + g * 0.36, LAMPLIGHT.b * d.lampLevel + b * 0.36);
     return city.setLight(d);
   };
+  const draw = (curtains: number) => {
+    drawn = curtains;
+    hung.forEach(show);
+  };
   const dispose = () => {
     city.dispose();
     plain.dispose();
@@ -223,5 +253,5 @@ export function buildLive(opts: { tv: Tv; onTexture: () => void }) {
   /** When everything hung on a floor is up. */
   const hungUp = (floor: Floor) => Promise.all(coming[floor]);
 
-  return { scene, down, up, watch, setLight, hungUp, cityTextures: () => city.textures(), dispose };
+  return { scene, down, up, watch, soft: glowMap, setLight, draw, hungUp, cityTextures: () => city.textures(), dispose };
 }

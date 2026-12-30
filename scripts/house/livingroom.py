@@ -78,7 +78,7 @@ def build():
     # balcony
     box(3.4, 0.06, 1.4, (DM, -0.04, BACK - 0.83), "deck")
     rail(0, BACK - 1.45)
-    patio_chair((-1.05, 0, BACK - 0.78), 0.55)
+    patio_chair((-1.72, 0, BACK - 0.8), 0.55)  # clear of the way out
 
 
 def art_book(at, w, d, t, colour, rot=0):
@@ -349,9 +349,11 @@ def hangings():
     for o in [o for o in bpy.data.objects if o.type == "MESH" and o.name.split(".")[0] == "curtain" and o["zone"] == "down"]:
         bpy.data.objects.remove(o)
     y0, y1 = 0.012, 2.48
-    for grey, sheer, seed in (((DL - 0.32, DL - 0.01), (DL + 0.035, DL + 0.27), 3), ((DR + 0.0, DR + 0.3), (DR - 0.27, DR - 0.055), 8)):
-        curtain(*grey, y0, y1, BACK + 0.125, "living-drape", 5, seed, 0.045)
-        curtain(*sheer, y0, y1, BACK + 0.115, "living-sheer", 4, seed + 1, 0.032)
+    for side, grey, sheer, seed in (("l", (DL - 0.32, DL - 0.01), (DL + 0.035, DL + 0.27), 3), ("r", (DR + 0.0, DR + 0.3), (DR - 0.27, DR - 0.055), 8)):
+        with part(f"drape-{side}"):  # pleats enough to be drawn across
+            curtain(*grey, y0, y1, BACK + 0.125, "living-drape", 8, seed, 0.045)
+        with part(f"sheer-{side}"):
+            curtain(*sheer, y0, y1, BACK + 0.115, "living-sheer", 4, seed + 1, 0.032)
 
 def patio_chair(at, rot):
     """A sling chair on the balcony."""

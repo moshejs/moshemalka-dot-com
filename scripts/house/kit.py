@@ -1,6 +1,7 @@
 """Modelling helpers for build.py. Positions are given the way lib/house.ts
 gives them (x across, y up, balconies at -z) and converted to Blender's z-up."""
 import json, math, os, random
+from contextlib import contextmanager
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector, Matrix, noise
@@ -13,7 +14,22 @@ for _f in ("materials", "materials/entrykitchen", "materials/living", "materials
     _new = json.load(open(f"{ROOT}/scripts/house/{_f}.json"))
     assert not MATS.keys() & _new.keys(), f"{_f}.json renames {MATS.keys() & _new.keys()}"
     MATS.update(_new)
-state = {"zone": "down"}
+state = {"zone": "down", "part": ""}
+# What moves, by the number each face carries through the bake; lib/opens.ts says
+# how. "inside" stays put, but is only seen once something is open, so the bake
+# may not leave it out.
+PARTS = ("", "inside", "fridge", "freezer", "balcony", "cup-tall", "cup-left", "cup-right", "oven",
+         "microwave", "fork", "bread", "sash", "drape-l", "drape-r", "sheer-l", "sheer-r")
+
+@contextmanager
+def part(name):
+    """Everything made in here belongs to one part."""
+    was, state["part"] = state["part"], name
+    PARTS.index(name)
+    try:
+        yield
+    finally:
+        state["part"] = was
 rnd = random.Random(7)
 
 def P(x, y, z):
@@ -76,7 +92,7 @@ def material(name):
     return m
 
 def tag(ob, bake):
-    ob["zone"], ob["bake"] = state["zone"], bake
+    ob["zone"], ob["bake"], ob["part"] = state["zone"], bake, PARTS.index(state["part"])
     return ob
 
 def finish(bm, name, mat, loc, rot=0, bake="lm", smooth=35, uv=True, euler=None):

@@ -11,7 +11,7 @@ import { route, type Vec3, type Zone } from "./house";
 export type Stance = { p: Vec3; yaw: number; pitch: number; fov: number };
 
 /** The room each one opens onto, going towards the landing. */
-const NEXT: Partial<Record<Zone, Zone>> = { entry: "living", kitchen: "living", living: "landing", den: "landing", bedroom: "landing" };
+const NEXT: Partial<Record<Zone, Zone>> = { entry: "living", kitchen: "living", living: "landing", balcony: "living", den: "landing", bedroom: "landing" };
 /** Straight through the bedroom door before turning: beside it is wall. */
 const DOORSTEP: Partial<Record<Zone, Vec3[]>> = { bedroom: [[0.95, 4.5, 0.12]] };
 /** The waypoints between a room and its next. */

@@ -257,6 +257,15 @@ Stills: `public/house/<view>[-tall]-<phase>.webp`, phase one of `dawn`, `day`,
 `dusk`, `night`, every view wide and tall. A script in the head picks one
 (`lib/still.ts`).
 
+## What opens
+
+All of it is in `lib/opens.ts`. Its light is baked with everything shut and is not worked
+out again: the insides have lamps of their own, the fridge's glow on the floor is drawn on,
+and drawn curtains take `BEHIND` (0.84) off that floor's daylight. Doors into the kitchen
+aisle swing about 100 degrees and stay clear of each other's fronts. What you opened
+shuts when you walk away, except the curtains and the den's window. The balcony is a
+zone of its own in `lib/house.ts`, reached through the right half of the sliding door.
+
 ## Budget
 
 Before this work the house was 563,462 triangles, `down.bin` 3.01 MB and `up.bin`

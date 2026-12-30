@@ -23,7 +23,7 @@ export const forced = (search: string) => PHASES.find((p) => new URLSearchParams
 /** Runs where the picture is, once the parser has reached it. */
 const FILL = "window.__still&&__still()";
 
-const HASHES = ["", "#entry", "#kitchen", "#den", "#bedroom", "#things", "#home", "#wardrobe"];
+export const HASHES = ["", "#entry", "#kitchen", "#den", "#bedroom", "#balcony", "#fridge", "#stove", "#fondue", "#things", "#home", "#wardrobe"];
 
 /** The head script for a page: null for pages outside the house. */
 export function stillScript(path: string): string | null {

@@ -15,6 +15,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 import rooms
 from common import BACK, BACK2, F, FRONT, MATS, X
+from kit import PARTS
 
 CEIL = 2.0  # brightest light kept, in every file; CEIL in light.mjs
 KNEE = 1.2  # above this it is eased towards CEIL, so that a wall by a lamp keeps its shape and colour
@@ -35,6 +36,8 @@ def join(obs, name):
             me.color_attributes.remove(me.color_attributes[a])
         if not me.uv_layers:
             me.uv_layers.new(name="UVMap")
+        # which part each face is of, for cull() and export()
+        me.attributes.new("part", "INT", "FACE").data.foreach_set("value", np.full(len(me.polygons), o.get("part", 0), np.int32))
         n = bpy.data.objects.new(name, me)
         n.matrix_world = o.matrix_world.copy()
         bpy.context.scene.collection.objects.link(n)
@@ -48,6 +51,12 @@ def join(obs, name):
     ob = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return ob
+
+def parts(me):
+    """The number in PARTS of each face."""
+    of = np.zeros(len(me.polygons), np.int32)
+    me.attributes["part"].data.foreach_get("value", of)
+    return of
 
 def only(ob):
     bpy.ops.object.select_all(action="DESELECT")
@@ -88,8 +97,9 @@ def cull(ob):
     r.shuffle(eyes)
     me = ob.data
     gone = []
+    of = parts(me)
     for p in me.polygons:
-        if p.area < 0.02:
+        if p.area < 0.02 or of[p.index]:  # what opens will be seen
             continue
         c = [me.vertices[i].co for i in p.vertices]
         n = p.normal
@@ -389,6 +399,9 @@ def export(zone, obs, out_dir):
         nl, nt = len(me.loops), len(me.loop_triangles)
         tri = np.empty(nt * 3, np.int32); me.loop_triangles.foreach_get("loops", tri)
         mats = np.empty(nt, np.int32); me.loop_triangles.foreach_get("material_index", mats)
+        face = np.empty(nt, np.int32); me.loop_triangles.foreach_get("polygon_index", face)
+        of = parts(me)[face]
+        of[of == PARTS.index("inside")] = 0  # it stays where it is
         lv = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", lv)
         co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
         co = co.reshape(-1, 3)[lv]
@@ -406,8 +419,8 @@ def export(zone, obs, out_dir):
             extra = np.round(np.concatenate(c, 1) * 255).astype("u1")
         tri = tri.reshape(-1, 3)
         names = [s.material.name.split(".")[0] for s in ob.material_slots]
-        for name in sorted(set(names)):
-            pick = tri[np.isin(mats, [i for i, x in enumerate(names) if x == name])].ravel()
+        for name, moves in ((n, m) for n in sorted(set(names)) for m in sorted(set(of.tolist()))):
+            pick = tri[np.isin(mats, [i for i, x in enumerate(names) if x == name]) & (of == moves)].ravel()
             if not len(pick):
                 continue
             u = uv[pick]
@@ -427,6 +440,8 @@ def export(zone, obs, out_dir):
             pos = np.zeros((w, 4), "<u2"); pos[:, :3] = uniq[:, :3]
             nor = np.zeros((w, 4), "i1"); nor[:, :3] = uniq[:, 3:6]
             g = {"mat": name, "kind": "lm" if kind == "lm" else "vc", "verts": w, "count": int(len(idx)), "uv": [*map(float, lo), *map(float, span)]}
+            if moves:
+                g["part"] = PARTS[moves]
             g["pos"], g["nor"], g["uv0"] = put(pos), put(nor), put(uniq[:, 6:8].astype("<u2"))
             if kind == "lm":
                 g["light"] = put(uniq[:, 8:10].astype("<u2"))

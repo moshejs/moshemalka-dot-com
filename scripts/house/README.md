@@ -36,6 +36,10 @@ node scripts/room-poster.mjs http://localhost:3000            # stills, with the
   looks right in a preview and is missing on the site.
 - `art.mjs` and `art-entrykitchen.mjs` each cut one picture off a wall in the
   owner's photographs, `.house-assets/ref/`. Those are never committed.
+- What opens is modelled inside `with part("fridge"):` (`PARTS` in `kit.py`), which
+  exports it apart from the rest. `lib/opens.ts` says how it moves and where its button
+  is, `components/home/opens.ts` moves it. What can only be seen once something is open
+  goes in `part("inside")`, or `cull()` takes it out. It is lit as it was baked, shut.
 - What stands where, the light files and the budget: `docs/HOUSE-PLAN.md`.
 - The cameras come from `lib/house.ts`. TV, screens, pictures, the
   watch and the skyline are added live by `components/home/scene.ts`.

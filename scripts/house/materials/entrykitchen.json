@@ -9,5 +9,9 @@
   "kitchen-tile": {"diff": "kitchen-tile", "tile": 0.84, "color": "#ffffff", "rough": 0.42},
   "kitchen-steel": {"color": "#b9b7b3", "rough": 0.3, "metal": 1},
   "kitchen-seat": {"color": "#1a1817", "rough": 0.42},
+  "kitchen-liner": {"color": "#eceeed", "rough": 0.35},
+  "kitchen-enamel": {"color": "#34353a", "rough": 0.35},
+  "kitchen-shelf": {"color": "#dcebea", "rough": 0.05, "glass": true, "opacity": 0.24},
+  "kitchen-coldlight": {"color": "#eef6ff", "rough": 1, "emit": [0.82, 0.93, 1.0], "power": 3},
   "kitchen-gloss": {"diff": "entry-paint", "color": "#ffffff", "rough": 0.1}
 }

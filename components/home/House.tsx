@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { DOORS, LIBRARY, ROOMS, SPOTS, VIEWS, poseOf, project, viewFor, type RoomId, type ViewId } from "@/lib/house";
+import { DOORS, LIBRARY, ROOMS, SPOTS, STANDS, VIEWS, leaves, poseOf, project, viewFor, type RoomId, type ViewId } from "@/lib/house";
+import { OPENS, opensAt, type OpenId } from "@/lib/opens";
 import { loadSnapshot } from "@/components/snapshot";
 import { trackStudioClick } from "@/lib/studioClick";
 import { GITHUB, LINKEDIN, NPM_PROFILE, STACK_OVERFLOW, STUDIO, STUDIO_NAME } from "@/components/site/parts";
@@ -30,11 +31,18 @@ const PLACED = SPOTS.map((s) => {
 
 const ALT: Record<RoomId, string> = {
   entry: "A front hall: a white front door in a muted blue wall, with a narrow white cabinet beside it",
-  kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot on it, and black stools",
+  kitchen: "A kitchen: pale wood cupboards, a black stone counter with a fondue pot and a love letter on it, and black stools",
   living:
     "A living room: a grey reclining sofa under a framed photograph of a sea cave, a chessboard on a round table, a wall of books, a TV, stairs going up, and a city past the balcony",
   den: "A den: a painting of the name Moshe over a desk with two of his projects on its screens, a cream recliner, a turning bookcase, and a wall of framed travel photographs",
   bedroom: "A bedroom: a bed between two lamps, a white dresser with a watch on it, a stand with two suit jackets, and a balcony over the city",
+};
+
+const STAND_ALT: Partial<Record<ViewId, string>> = {
+  balcony: "The balcony: a black rail, and the city past it",
+  fridge: "An open fridge with milk, eggs, cheese, greens and jars in it",
+  stove: "A steel stove with four burners under a microwave, and a sink beside it",
+  pot: "A fondue pot over its flame on a black counter, with forks and a cube of bread beside it",
 };
 
 /** Whether the page has come alive: until then the picture is the page's own. */
@@ -72,12 +80,26 @@ export function House({ spotify }: { spotify: boolean }) {
   /** Something opens beside the view. The library has only the shelf. */
   const page = path !== "/" && !library;
   const room = VIEWS[view].room;
+  const stand = page ? undefined : STANDS.find((s) => s.id === view);
 
   const stage = useRef<HTMLDivElement>(null);
   const doors = useRef<HTMLElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const live = useRef<Live | null>(null);
   const now = useRef({ view, page });
+  /** The live house is up, so things in it can be used. */
+  const [alive, setAlive] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<OpenId>>(() => new Set());
+  /** Press a thing: use it from here, or walk up to it first. */
+  const touch = (id: OpenId) => {
+    const o = OPENS.find((o) => o.id === id)!;
+    if (o.from.includes(now.current.view)) live.current?.open(id);
+    else if (o.up) void router.push(o.up.href);
+  };
+  const touched = useRef(touch);
+  useEffect(() => {
+    touched.current = touch;
+  });
   const [track, setTrack] = useState<string | null>(null);
   /** Set once the hour has moved on since the page came; until then the still knows. */
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -141,6 +163,8 @@ export function House({ spotify }: { spotify: boolean }) {
       live.current?.dispose();
       live.current = null;
       setLiveHouse(null);
+      setAlive(false);
+      setOpen(new Set());
       delete document.documentElement.dataset.walking;
     };
     const start = async () => {
@@ -155,6 +179,8 @@ export function House({ spotify }: { spotify: boolean }) {
           cover: poster ? { right: 0, bottom: 0 } : coverOf(now.current.page),
           poster,
           phase: forced(window.location.search) ?? (document.documentElement.dataset.phase as Phase | undefined) ?? phaseNow(),
+          onOpen: setOpen,
+          onTouch: (id) => touched.current(id),
           onLost: teardown,
         });
       } catch (e) {
@@ -163,6 +189,7 @@ export function House({ spotify }: { spotify: boolean }) {
         return;
       }
       setLiveHouse(live.current);
+      setAlive(!poster);
       // for scripts/room-poster.mjs, which lights it, and scripts/walk-check.mjs, which watches it walk
       if (watched) (window as Window & { __house?: Live }).__house = live.current;
       const s = await song;
@@ -211,7 +238,7 @@ export function House({ spotify }: { spotify: boolean }) {
   return (
     <div className="c-house" data-page={page || undefined}>
       <div className="c-house__stage" ref={stage}>
-        <Still key={`${view}|${page}|${phase ?? ""}`} view={view} phase={phase} alt={page || library ? "" : ALT[room]} page={page} />
+        <Still key={`${view}|${page}|${phase ?? ""}`} view={view} phase={phase} alt={page || library ? "" : (STAND_ALT[view] ?? ALT[room])} page={page} />
       </div>
       <header className="c-rooms">
         <nav aria-label="Rooms" ref={doors}>
@@ -230,7 +257,7 @@ export function House({ spotify }: { spotify: boolean }) {
       </header>
       {page || library ? null : (
         <main className="c-home" id="top">
-          <div className="c-home__words">
+          <div className="c-home__words" data-stand={stand ? "" : undefined}>
             {/* His face, in the page itself and not only on the wall of the 3D
                 room, so a visitor and a search engine both see whose home this
                 is. The same photograph as the Person image in pages/index.tsx. */}
@@ -246,13 +273,18 @@ export function House({ spotify }: { spotify: boolean }) {
               decoding="async"
             />
             <h1 className="c-name">Moshe Malka</h1>
-            <p className="c-home__line">{here.line}</p>
+            <p className="c-home__line">{stand?.line ?? here.line}</p>
+            {stand ? (
+              <Link className="c-home__back" href={stand.back.href}>
+                {stand.back.name}
+              </Link>
+            ) : null}
             {/* Hints and captions are for someone in the room, not for a search result. */}
             <div className="c-home__hint" data-nosnippet="">
-              Drag to look around.
+              {alive && opensAt(view).some((o) => o.id !== "balcony") ? "Drag to look around. Tap a dot to use what it is on." : "Drag to look around."}
             </div>
           </div>
-          {room === "living" ? (
+          {view === "living" ? (
             // Who this is, in words a visitor and a crawler can both read: the
             // structured data in pages/index.tsx says the same thing, and markup
             // should describe what the page shows. It sits under the room
@@ -274,9 +306,10 @@ export function House({ spotify }: { spotify: boolean }) {
               <Link
                 key={s.id}
                 href={s.href}
+                {...(leaves(s.href) ? { target: "_blank", rel: "noopener" } : {})}
                 className="c-spot"
                 data-spot={s.id}
-                hidden={s.room !== room}
+                hidden={s.room !== view}
                 style={s.style}
                 ref={(el) => {
                   if (el) labels.current.set(s.id, el);
@@ -288,6 +321,29 @@ export function House({ spotify }: { spotify: boolean }) {
               </Link>
             ))}
           </nav>
+          {alive ? (
+            // What opens. It takes the live house, so there is nothing here before it.
+            <div className="c-home__spots" role="group" aria-label="Things you can use here">
+              {opensAt(view).map((o) => {
+                const near = o.from.includes(view);
+                const name = near ? o.names[open.has(o.id) ? 1 : 0] : o.up!.name;
+                return name ? (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className="c-touch"
+                    onClick={() => touch(o.id)}
+                    ref={(el) => {
+                      if (el) labels.current.set(`open-${o.id}`, el);
+                      else labels.current.delete(`open-${o.id}`);
+                    }}
+                  >
+                    <span>{name}</span>
+                  </button>
+                ) : null;
+              })}
+            </div>
+          ) : null}
         </main>
       )}
     </div>
